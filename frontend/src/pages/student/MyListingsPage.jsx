@@ -18,7 +18,7 @@ import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/Button';
 import { formatVND, formatDate } from '@/lib/utils';
-import { apiClient, resolveAssetUrl } from '@/api/client';
+import { apiClient, resolveAssetUrl, extractErrorMessage } from '@/api/client';
 
 export function MyListingsPage() {
   const navigate = useNavigate();
@@ -53,7 +53,17 @@ export function MyListingsPage() {
       toast.success('Đã cập nhật trạng thái bài đăng thành "Đã bán"');
       fetchMyListings();
     } catch (err) {
-      toast.error('Không thể cập nhật trạng thái tin');
+      toast.error(extractErrorMessage(err, 'Không thể cập nhật trạng thái tin'));
+    }
+  };
+
+  const handleSubmitForReview = async (id) => {
+    try {
+      await listingApi.updateStatus(id, { status: 'PENDING_APPROVAL' });
+      toast.success('Đã gửi tin đăng lên Ban Kiểm Duyệt STU!');
+      fetchMyListings();
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Không thể gửi tin đăng đi kiểm duyệt'));
     }
   };
 
@@ -64,7 +74,7 @@ export function MyListingsPage() {
       toast.success('Đã xóa tin đăng thành công');
       fetchMyListings();
     } catch (err) {
-      toast.error('Không thể xóa tin đăng');
+      toast.error(extractErrorMessage(err, 'Không thể xóa tin đăng'));
     }
   };
 
@@ -74,7 +84,7 @@ export function MyListingsPage() {
     if (filter === 'ACTIVE') return item.status === 'ACTIVE' || item.status === 'PUBLISHED';
     if (filter === 'PENDING') return item.status === 'PENDING' || item.status === 'DRAFT' || item.status === 'PENDING_APPROVAL';
     if (filter === 'SOLD') return item.status === 'SOLD';
-    if (filter === 'REJECTED') return item.status === 'REJECTED';
+    if (filter === 'REJECTED') return item.status === 'REJECTED' || item.status === 'HIDDEN';
     return true;
   });
 
@@ -83,6 +93,7 @@ export function MyListingsPage() {
     active: listings.filter((l) => l.status === 'ACTIVE' || l.status === 'PUBLISHED').length,
     pending: listings.filter((l) => l.status === 'PENDING' || l.status === 'DRAFT' || l.status === 'PENDING_APPROVAL').length,
     sold: listings.filter((l) => l.status === 'SOLD').length,
+    rejected: listings.filter((l) => l.status === 'REJECTED' || l.status === 'HIDDEN').length,
   };
 
   return (
@@ -160,6 +171,20 @@ export function MyListingsPage() {
           <span>Đã bán</span>
           <span className={`px-2 py-0.5 rounded-full text-[11px] ${filter === 'SOLD' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
             {counts.sold}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setFilter('REJECTED')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 cursor-pointer ${
+            filter === 'REJECTED'
+              ? 'bg-rose-600 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <span>Từ chối / Đã ẩn</span>
+          <span className={`px-2 py-0.5 rounded-full text-[11px] ${filter === 'REJECTED' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
+            {counts.rejected}
           </span>
         </button>
       </div>
@@ -244,29 +269,43 @@ export function MyListingsPage() {
 
                   {/* Action Buttons */}
                   <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
-                    <Link to={`/edit-post/${item.id}`}>
-                      <button className="px-3.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
-                        <PenSquare className="w-3.5 h-3.5 text-stu-blue" />
-                        <span>Chỉnh sửa</span>
-                      </button>
-                    </Link>
-
                     {item.status !== 'SOLD' && (
+                      <Link to={`/edit-post/${item.id}`}>
+                        <button className="px-3.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+                          <PenSquare className="w-3.5 h-3.5 text-stu-blue" />
+                          <span>Chỉnh sửa</span>
+                        </button>
+                      </Link>
+                    )}
+
+                    {(item.status === 'DRAFT' || item.status === 'REJECTED') && (
                       <button
-                        onClick={() => handleMarkAsSold(item.id)}
-                        className="px-3.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                        onClick={() => handleSubmitForReview(item.id)}
+                        className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Đánh dấu đã bán</span>
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>Gửi kiểm duyệt</span>
                       </button>
                     )}
 
-                    <Link to={`/posting-fee?listingId=${item.id}`}>
-                      <button className="px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-stu-blue text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
-                        <Rocket className="w-3.5 h-3.5" />
-                        <span>Đẩy tin nổi bật</span>
-                      </button>
-                    </Link>
+                    {(item.status === 'ACTIVE' || item.status === 'PUBLISHED') && (
+                      <>
+                        <button
+                          onClick={() => handleMarkAsSold(item.id)}
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Đánh dấu đã bán</span>
+                        </button>
+
+                        <Link to={`/posting-fee?listingId=${item.id}`}>
+                          <button className="px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-stu-blue text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+                            <Rocket className="w-3.5 h-3.5" />
+                            <span>Đẩy tin nổi bật</span>
+                          </button>
+                        </Link>
+                      </>
+                    )}
 
                     <button
                       onClick={() => handleDeleteListing(item.id)}

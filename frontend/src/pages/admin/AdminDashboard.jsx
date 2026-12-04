@@ -23,9 +23,11 @@ import { formatVND } from '@/lib/utils';
 
 export function AdminDashboard() {
   const [analytics, setAnalytics] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const fetchAnalytics = async () => {
+      setIsLoading(true);
       try {
         const res = await apiClient.get('/api/v1/admin/analytics/details');
         if (res?.data?.data) {
@@ -33,15 +35,17 @@ export function AdminDashboard() {
         }
       } catch (err) {
         console.warn('Could not fetch admin overview analytics:', err);
+      } finally {
+        setIsLoading(false);
       }
     };
     fetchAnalytics();
   }, []);
 
-  const totalUsers = analytics?.kpis?.users?.totalUsers ?? 8;
-  const verifiedCount = analytics?.kpis?.verifications?.verifiedCount ?? 5;
-  const totalListings = analytics?.kpis?.listings?.totalListings ?? 50;
-  const activeListings = analytics?.kpis?.listings?.activeListings ?? 47;
+  const totalUsers = isLoading ? '...' : Number(analytics?.kpis?.users?.totalUsers ?? 0);
+  const verifiedCount = isLoading ? '...' : Number(analytics?.kpis?.verifications?.verifiedCount ?? 0);
+  const totalListings = isLoading ? '...' : Number(analytics?.kpis?.listings?.totalListings ?? 0);
+  const activeListings = isLoading ? '...' : Number(analytics?.kpis?.listings?.activeListings ?? 0);
   const totalRevenue = analytics?.kpis?.billing?.totalRevenue ? Number(analytics.kpis.billing.totalRevenue) : 0;
 
   const serviceStatus = [

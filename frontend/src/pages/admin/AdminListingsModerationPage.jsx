@@ -16,7 +16,7 @@ import {
   Calendar,
   Filter
 } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, resolveAssetUrl, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { formatVND, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
@@ -48,7 +48,7 @@ export function AdminListingsModerationPage() {
       }
     } catch (err) {
       console.warn('Could not fetch admin listings:', err);
-      toast.error('Lỗi khi tải danh sách tin kiểm duyệt: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi tải danh sách tin kiểm duyệt'));
     } finally {
       setIsLoading(false);
     }
@@ -66,7 +66,7 @@ export function AdminListingsModerationPage() {
         prev.map((l) => (l.id === listing.id ? { ...l, status: 'ACTIVE' } : l))
       );
     } catch (err) {
-      toast.error('Lỗi khi phê duyệt tin: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi phê duyệt tin'));
     }
   };
 
@@ -85,8 +85,8 @@ export function AdminListingsModerationPage() {
     setIsSubmitting(true);
     try {
       const finalReason = rejectReason === 'OTHER' ? customReason.trim() : rejectReason;
-      if (!finalReason) {
-        toast.warning('Vui lòng chọn hoặc nhập lý do từ chối');
+      if (!finalReason || finalReason.length < 5) {
+        toast.warning('Vui lòng chọn hoặc nhập lý do từ chối cụ thể (tối thiểu 5 ký tự)');
         setIsSubmitting(false);
         return;
       }
@@ -102,7 +102,7 @@ export function AdminListingsModerationPage() {
       );
       setRejectingListing(null);
     } catch (err) {
-      toast.error('Lỗi khi từ chối tin: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi từ chối tin'));
     } finally {
       setIsSubmitting(false);
     }
@@ -420,7 +420,7 @@ export function AdminListingsModerationPage() {
                       <td className="py-3 px-4 whitespace-nowrap">
                         <div className="flex items-center gap-3">
                           <img
-                            src={listing.primaryImageUrl || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=100'}
+                            src={resolveAssetUrl(listing.primaryImageUrl) || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=100'}
                             alt={listing.title}
                             className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-100"
                           />
@@ -648,7 +648,7 @@ export function AdminListingsModerationPage() {
 
             <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 max-h-64 flex items-center justify-center">
               <img
-                src={previewListing.primaryImageUrl || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600'}
+                src={resolveAssetUrl(previewListing.primaryImageUrl) || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600'}
                 alt={previewListing.title}
                 className="w-full h-64 object-cover"
               />

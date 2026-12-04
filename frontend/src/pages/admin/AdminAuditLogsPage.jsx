@@ -17,7 +17,7 @@ import {
   Activity,
   AlertTriangle
 } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
@@ -40,7 +40,7 @@ export function AdminAuditLogsPage() {
       }
     } catch (err) {
       console.warn('Could not fetch audit logs:', err);
-      toast.error('Lỗi khi tải nhật ký kiểm toán: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi tải nhật ký kiểm toán'));
     } finally {
       setIsLoading(false);
     }
@@ -51,79 +51,104 @@ export function AdminAuditLogsPage() {
   }, []);
 
   const getActionBadge = (action) => {
-    switch (action) {
-      case 'LOCK_USER':
-        return (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full border border-rose-200">
-            <Lock className="w-3 h-3 text-rose-600" />
-            Khóa tài khoản
-          </span>
-        );
-      case 'UNLOCK_USER':
-      case 'ACTIVATE_USER':
-        return (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full border border-emerald-200">
-            <Unlock className="w-3 h-3 text-emerald-600" />
-            Mở khóa tài khoản
-          </span>
-        );
-      case 'VERIFY_STUDENT':
-        return (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-blue-50 text-stu-blue px-2 py-0.5 rounded-full border border-blue-200">
-            <UserCheck className="w-3 h-3 text-stu-blue" />
-            Duyệt thẻ SV
-          </span>
-        );
-      case 'APPROVE_LISTING':
-        return (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full border border-emerald-200">
-            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-            Duyệt bài đăng
-          </span>
-        );
-      case 'ADD_CATEGORY':
-      case 'UPDATE_CATEGORY':
-      case 'TOGGLE_CATEGORY_STATUS':
-      case 'DELETE_CATEGORY':
-        return (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full border border-amber-200">
-            <Layers className="w-3 h-3 text-amber-600" />
-            Cấu hình Danh mục
-          </span>
-        );
-      case 'ADD_BILLING_PACKAGE':
-      case 'UPDATE_BILLING_PACKAGE':
-      case 'UPDATE_PACKAGE':
-        return (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full border border-purple-200">
-            <CreditCard className="w-3 h-3 text-purple-600" />
-            Gói phí niêm yết
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full border border-slate-200">
-            <Activity className="w-3 h-3 text-slate-600" />
-            {action}
-          </span>
-        );
+    const act = String(action || '');
+    if (act === 'LOCK_USER') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full border border-rose-200">
+          <Lock className="w-3 h-3 text-rose-600" />
+          Khóa tài khoản
+        </span>
+      );
     }
+    if (act === 'UNLOCK_USER' || act === 'ACTIVATE_USER') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full border border-emerald-200">
+          <Unlock className="w-3 h-3 text-emerald-600" />
+          Mở khóa tài khoản
+        </span>
+      );
+    }
+    if (act === 'CHANGE_ROLE') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full border border-indigo-200">
+          <Shield className="w-3 h-3 text-indigo-600" />
+          Đổi phân quyền RBAC
+        </span>
+      );
+    }
+    if (act === 'VERIFY_STUDENT') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-blue-50 text-stu-blue px-2 py-0.5 rounded-full border border-blue-200">
+          <UserCheck className="w-3 h-3 text-stu-blue" />
+          Duyệt thẻ SV
+        </span>
+      );
+    }
+    if (act === 'APPROVE_LISTING') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full border border-emerald-200">
+          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+          Duyệt bài đăng
+        </span>
+      );
+    }
+    if (act === 'REJECT_LISTING' || act === 'ABNORMAL_PRICE_ALERT') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full border border-rose-200">
+          <AlertTriangle className="w-3 h-3 text-rose-600" />
+          {act === 'REJECT_LISTING' ? 'Từ chối bài đăng' : 'Cảnh báo giá cao >10M'}
+        </span>
+      );
+    }
+    if (act.includes('REPORT') || act === 'FORWARD_CTSV') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-orange-50 text-orange-700 px-2 py-0.5 rounded-full border border-orange-200">
+          <ShieldAlert className="w-3 h-3 text-orange-600" />
+          {act === 'FORWARD_CTSV' ? 'Chuyển Phòng CTSV' : 'Xử lý báo cáo vi phạm'}
+        </span>
+      );
+    }
+    if (act.includes('CATEGORY')) {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full border border-amber-200">
+          <Layers className="w-3 h-3 text-amber-600" />
+          Cấu hình Danh mục
+        </span>
+      );
+    }
+    if (act.includes('BILLING') || act.includes('PACKAGE')) {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full border border-purple-200">
+          <CreditCard className="w-3 h-3 text-purple-600" />
+          Gói phí niêm yết
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full border border-slate-200">
+        <Activity className="w-3 h-3 text-slate-600" />
+        {act || 'SYSTEM'}
+      </span>
+    );
   };
 
   const filteredLogs = logs.filter((log) => {
+    const act = String(log.action || '');
     const matchesSearch =
       !searchQuery ||
       log.actorName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      log.action?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      act.toLowerCase().includes(searchQuery.toLowerCase()) ||
       log.details?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       log.ipAddress?.includes(searchQuery);
 
     const matchesAction =
       actionFilter === 'ALL' ||
-      (actionFilter === 'USER' && (log.action.includes('USER') || log.action.includes('STUDENT'))) ||
-      (actionFilter === 'LISTING' && log.action.includes('LISTING')) ||
-      (actionFilter === 'CATEGORY' && log.action.includes('CATEGORY')) ||
-      (actionFilter === 'BILLING' && (log.action.includes('BILLING') || log.action.includes('PACKAGE')));
+      (actionFilter === 'USER' && (act.includes('USER') || act.includes('STUDENT') || act.includes('ROLE'))) ||
+      (actionFilter === 'LISTING' && (act.includes('LISTING') || act.includes('PRICE_ALERT'))) ||
+      (actionFilter === 'REPORT' && (act.includes('REPORT') || act.includes('CTSV'))) ||
+      (actionFilter === 'TRANSACTION' && act.includes('TRANSACTION')) ||
+      (actionFilter === 'CATEGORY' && act.includes('CATEGORY')) ||
+      (actionFilter === 'BILLING' && (act.includes('BILLING') || act.includes('PACKAGE')));
 
     return matchesSearch && matchesAction;
   });
@@ -218,8 +243,10 @@ export function AdminAuditLogsPage() {
               className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
             >
               <option value="ALL">Tất cả sự kiện</option>
-              <option value="USER">Tài khoản & Xác minh thẻ SV</option>
-              <option value="LISTING">Kiểm duyệt tin đăng</option>
+              <option value="USER">Tài khoản, Phân quyền & Thẻ SV</option>
+              <option value="LISTING">Kiểm duyệt tin đăng & Cảnh báo giá</option>
+              <option value="REPORT">Xử lý báo cáo vi phạm & Phòng CTSV</option>
+              <option value="TRANSACTION">Kiểm duyệt giao dịch STU</option>
               <option value="CATEGORY">Danh mục hàng hóa</option>
               <option value="BILLING">Gói phí niêm yết</option>
             </select>

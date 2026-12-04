@@ -33,16 +33,26 @@ export function ModeratorKeywordsPage() {
     fetchKeywords();
   }, []);
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   const handleAdd = async (e) => {
     e.preventDefault();
-    if (!newKw.keyword.trim()) return;
+    if (isSubmitting) return;
+    const clean = newKw.keyword.trim();
+    if (clean.length < 2 || clean.length > 100) {
+      toast.warning('Từ khóa cấm phải dài từ 2 đến 100 ký tự để tránh chặn nhầm toàn sàn.');
+      return;
+    }
+    setIsSubmitting(true);
     try {
-      await apiClient.post('/api/v1/moderation/keywords', newKw);
-      toast.success(`Đã thêm từ khóa "${newKw.keyword.trim()}" vào bộ lọc tự động STU!`);
+      await apiClient.post('/api/v1/moderation/keywords', { ...newKw, keyword: clean });
+      toast.success(`Đã thêm từ khóa "${clean}" vào bộ lọc tự động STU!`);
       setNewKw({ keyword: '', category: 'PROHIBITED_ITEM', severity: 'AUTO_REJECT' });
       fetchKeywords();
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Không thể thêm từ khóa cấm'));
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -69,8 +79,31 @@ export function ModeratorKeywordsPage() {
     }
   };
 
+  const normalizeVi = (s) =>
+    String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd');
+
+  const matchesKw = (text, kw) => {
+    const raw = String(text || '').toLowerCase().replace(/\s+/g, ' ');
+    const k = String(kw || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (!k) return false;
+    if (raw.includes(k)) return true;
+    const normK = normalizeVi(k);
+    const words = raw.split(/[^a-z0-9àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ_]+/i).filter(Boolean);
+    const kWords = normK.split(/\s+/).filter(Boolean);
+    const vnAccents = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+    for (let i = 0; i <= words.length - kWords.length; i++) {
+      const slice = words.slice(i, i + kWords.length);
+      if (slice.map(normalizeVi).join(' ') === normK && !vnAccents.test(slice.join(' '))) return true;
+    }
+    return false;
+  };
+
   const matchedKeywords = testText.trim()
-    ? keywords.filter((k) => k.isActive && testText.toLowerCase().includes(k.keyword.toLowerCase()))
+    ? keywords.filter((k) => k.isActive && matchesKw(testText, k.keyword))
     : [];
 
   return (

@@ -16,9 +16,10 @@ import {
   Zap,
   Calendar,
   User,
-  ExternalLink
+  ExternalLink,
+  Trash2
 } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { formatVND, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
@@ -61,7 +62,7 @@ export function AdminBillingPage() {
       if (invRes?.data?.data) setInvoices(invRes.data.data);
     } catch (err) {
       console.warn('Could not fetch billing data:', err);
-      toast.error('Lỗi khi tải dữ liệu gói phí & hóa đơn: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi tải dữ liệu gói phí & hóa đơn'));
     } finally {
       setIsLoading(false);
     }
@@ -113,26 +114,55 @@ export function AdminBillingPage() {
 
   const handlePackageSubmit = async (e) => {
     e.preventDefault();
-    if (!pkgFormData.name.trim() || !pkgFormData.packageCode.trim()) {
-      toast.error('Vui lòng nhập đầy đủ mã và tên gói phí');
+    const cleanCode = pkgFormData.packageCode.trim().toUpperCase();
+    const cleanName = pkgFormData.name.trim();
+    const numPrice = Number(pkgFormData.price);
+    const numDays = Number(pkgFormData.durationDays);
+
+    if (!editingPackage && !/^[A-Z0-9_-]{3,40}$/.test(cleanCode)) {
+      toast.error('Mã gói phải dài 3–40 ký tự, chỉ gồm chữ in hoa, số, "_" hoặc "-".');
+      return;
+    }
+    if (cleanName.length < 2 || cleanName.length > 100) {
+      toast.error('Tên gói phí phải dài từ 2 đến 100 ký tự.');
+      return;
+    }
+    if (!Number.isFinite(numPrice) || numPrice < 0 || numPrice > 50000000) {
+      toast.error('Giá gói phí không hợp lệ (0 – 50.000.000 VNĐ).');
+      return;
+    }
+    if (!Number.isInteger(numDays) || numDays < 1 || numDays > 365) {
+      toast.error('Thời hạn gói phí phải từ 1 đến 365 ngày.');
       return;
     }
 
     setIsSubmitting(true);
     try {
+      const payload = { ...pkgFormData, packageCode: cleanCode, name: cleanName, price: numPrice, durationDays: numDays };
       if (editingPackage) {
-        await apiClient.put(`/api/v1/admin/billing/packages/${editingPackage.id}`, pkgFormData);
-        toast.success(`Cập nhật gói "${pkgFormData.name}" thành công!`);
+        await apiClient.put(`/api/v1/admin/billing/packages/${editingPackage.id}`, payload);
+        toast.success(`Cập nhật gói "${cleanName}" thành công!`);
       } else {
-        await apiClient.post('/api/v1/admin/billing/packages', pkgFormData);
-        toast.success(`Thêm gói phí mới "${pkgFormData.name}" thành công!`);
+        await apiClient.post('/api/v1/admin/billing/packages', payload);
+        toast.success(`Thêm gói phí mới "${cleanName}" thành công!`);
       }
       closeModal();
       await fetchData();
     } catch (err) {
-      toast.error('Lỗi khi lưu gói phí: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi lưu gói phí'));
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleDeletePackage = async (pkg) => {
+    if (!window.confirm(`Xác nhận xóa/tạm dừng gói phí "${pkg.name}" (${pkg.packageCode})?`)) return;
+    try {
+      const res = await apiClient.delete(`/api/v1/admin/billing/packages/${pkg.id}`);
+      toast.success(res?.data?.message || `Đã xóa gói phí "${pkg.name}"!`);
+      await fetchData();
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Lỗi khi xóa gói phí'));
     }
   };
 
@@ -140,7 +170,7 @@ export function AdminBillingPage() {
   const filteredInvoices = invoices.filter((inv) => {
     const matchesSearch =
       !invoiceSearch ||
-      inv.invoiceCode.toLowerCase().includes(invoiceSearch.toLowerCase()) ||
+      (inv.invoiceCode && inv.invoiceCode.toLowerCase().includes(invoiceSearch.toLowerCase())) ||
       (inv.userName && inv.userName.toLowerCase().includes(invoiceSearch.toLowerCase())) ||
       (inv.studentCode && inv.studentCode.toLowerCase().includes(invoiceSearch.toLowerCase())) ||
       (inv.listingTitle && inv.listingTitle.toLowerCase().includes(invoiceSearch.toLowerCase()));
@@ -316,15 +346,24 @@ export function AdminBillingPage() {
                     </div>
                   </div>
 
-                  <div className="pt-2">
+                  <div className="pt-2 flex items-center gap-2">
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => openEditModal(pkg)}
-                      className="w-full gap-1.5 text-xs text-slate-700 hover:text-rose-600 hover:border-rose-300"
+                      className="flex-1 gap-1.5 text-xs text-slate-700 hover:text-rose-600 hover:border-rose-300"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                       Cấu hình gói phí
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleDeletePackage(pkg)}
+                      className="px-2.5 text-rose-600 border-rose-200 hover:bg-rose-50"
+                      title="Xóa hoặc tạm dừng gói phí"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
                     </Button>
                   </div>
                 </CardContent>

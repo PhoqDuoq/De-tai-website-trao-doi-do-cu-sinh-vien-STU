@@ -4,13 +4,14 @@ import {
   CheckCircle2,
   XCircle,
   Eye,
-  AlertCircle,
+  AlertTriangle,
   Building,
   RefreshCw,
   Search,
-  Tag
+  Ban,
+  X,
 } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, resolveAssetUrl, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { formatVND, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
@@ -19,8 +20,10 @@ export function ModeratorListingsPage() {
   const { toast } = useToast();
   const [listings, setListings] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [processingId, setProcessingId] = useState(null);
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [previewListing, setPreviewListing] = useState(null);
 
   const fetchListings = async () => {
     setIsLoading(true);
@@ -30,7 +33,7 @@ export function ModeratorListingsPage() {
         setListings(res.data.data);
       }
     } catch (err) {
-      console.warn('Could not fetch moderation listings:', err);
+      toast.error(extractErrorMessage(err, 'Không thể tải danh sách tin kiểm duyệt'));
     } finally {
       setIsLoading(false);
     }
@@ -41,20 +44,40 @@ export function ModeratorListingsPage() {
   }, []);
 
   const handleUpdateStatus = async (listingId, newStatus) => {
+    if (processingId) return;
+    let reason = '';
+    if (newStatus === 'REJECTED') {
+      const input = window.prompt('Nhập lý do từ chối tin đăng gửi đến sinh viên (tối thiểu 5 ký tự):');
+      if (input === null) return;
+      reason = input.trim();
+      if (reason.length < 5) {
+        toast.warning('Vui lòng nhập lý do từ chối tối thiểu 5 ký tự.');
+        return;
+      }
+    } else if (newStatus === 'HIDDEN') {
+      const input = window.prompt('Nhập lý do gỡ / ẩn bài đăng khỏi sàn STU:');
+      if (input === null) return;
+      reason = input.trim();
+    }
+
+    setProcessingId(listingId);
     try {
-      await apiClient.patch(`/api/v1/moderation/listings/${listingId}`, { status: newStatus });
+      await apiClient.patch(`/api/v1/moderation/listings/${listingId}`, { status: newStatus, reason });
       toast.success(
         newStatus === 'ACTIVE'
           ? 'Đã duyệt hiển thị bài đăng trên sàn STU!'
           : newStatus === 'HIDDEN'
           ? 'Đã ẩn bài đăng khỏi sàn!'
-          : 'Đã từ chối bài đăng do vi phạm quy chế STU'
+          : 'Đã từ chối bài đăng và gửi thông báo lý do cho sinh viên!'
       );
       setListings((prev) =>
         prev.map((l) => (l.id === listingId ? { ...l, status: newStatus } : l))
       );
+      if (previewListing?.id === listingId) setPreviewListing(null);
     } catch (err) {
-      toast.error('Lỗi khi cập nhật trạng thái tin: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi cập nhật trạng thái tin'));
+    } finally {
+      setProcessingId(null);
     }
   };
 
@@ -67,7 +90,8 @@ export function ModeratorListingsPage() {
     const matchesStatus =
       filterStatus === 'ALL' ||
       (filterStatus === 'ACTIVE' && (l.status === 'ACTIVE' || l.status === 'PUBLISHED')) ||
-      (filterStatus === 'PENDING' && (l.status === 'PENDING' || l.status === 'DRAFT')) ||
+      (filterStatus === 'PENDING' && (l.status === 'PENDING_APPROVAL' || l.status === 'PENDING' || l.status === 'DRAFT')) ||
+      (filterStatus === 'REJECTED' && l.status === 'REJECTED') ||
       (filterStatus === 'HIDDEN' && l.status === 'HIDDEN');
     return matchesSearch && matchesStatus;
   });
@@ -115,9 +139,10 @@ export function ModeratorListingsPage() {
           className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 bg-slate-50 focus:border-indigo-500 focus:outline-none"
         >
           <option value="ALL">Tất cả trạng thái</option>
+          <option value="PENDING">Chờ duyệt (PENDING_APPROVAL / DRAFT)</option>
           <option value="ACTIVE">Đang hiển thị (ACTIVE)</option>
-          <option value="PENDING">Chờ duyệt (PENDING)</option>
-          <option value="HIDDEN">Đã ẩn / Vi phạm (HIDDEN)</option>
+          <option value="REJECTED">Đã từ chối (REJECTED)</option>
+          <option value="HIDDEN">Đã ẩn / Gỡ bài (HIDDEN)</option>
         </select>
       </div>
 
@@ -155,15 +180,27 @@ export function ModeratorListingsPage() {
                       <div className="flex items-center gap-3">
                         <img
                           src={
-                            l.primaryImageUrl ||
+                            resolveAssetUrl(l.primaryImageUrl) ||
                             'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=100&auto=format&fit=crop&q=80'
                           }
                           alt={l.title}
                           className="w-12 h-12 rounded-xl object-cover bg-slate-100 shrink-0"
                         />
                         <div className="min-w-0">
-                          <h4 className="font-bold text-slate-900 truncate max-w-xs">{l.title}</h4>
-                          <span className="text-[11px] text-slate-500">{l.categoryName || 'Đồ dùng học tập'}</span>
+                          <h4
+                            onClick={() => setPreviewListing(l)}
+                            className="font-bold text-slate-900 truncate max-w-xs hover:text-indigo-600 cursor-pointer"
+                          >
+                            {l.title}
+                          </h4>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] text-slate-500">{l.categoryName || 'Đồ dùng học tập'}</span>
+                            {Number(l.price) >= 10000000 && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded">
+                                <AlertTriangle className="w-2.5 h-2.5" /> Giá &gt;10M
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </td>
@@ -189,8 +226,10 @@ export function ModeratorListingsPage() {
                             ? 'bg-emerald-100 text-emerald-700'
                             : l.status === 'SOLD'
                             ? 'bg-slate-100 text-slate-600'
-                            : l.status === 'HIDDEN'
+                            : l.status === 'REJECTED'
                             ? 'bg-rose-100 text-rose-700'
+                            : l.status === 'HIDDEN'
+                            ? 'bg-slate-200 text-slate-700'
                             : 'bg-amber-100 text-amber-700'
                         }`}
                       >
@@ -198,28 +237,49 @@ export function ModeratorListingsPage() {
                           ? 'Đã duyệt (ACTIVE)'
                           : l.status === 'SOLD'
                           ? 'Đã bán xong'
+                          : l.status === 'REJECTED'
+                          ? 'Đã từ chối'
                           : l.status === 'HIDDEN'
                           ? 'Đã gỡ / Ẩn bài'
                           : 'Chờ duyệt'}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right space-x-2 whitespace-nowrap">
-                      {l.status !== 'ACTIVE' && (
+                    <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
+                      <button
+                        onClick={() => setPreviewListing(l)}
+                        className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 transition cursor-pointer inline-flex items-center"
+                        title="Xem chi tiết"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      {l.status !== 'ACTIVE' && l.status !== 'SOLD' && (
                         <button
+                          disabled={processingId === l.id}
                           onClick={() => handleUpdateStatus(l.id, 'ACTIVE')}
-                          className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer inline-flex items-center gap-1"
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition cursor-pointer inline-flex items-center gap-1"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Duyệt</span>
                         </button>
                       )}
-                      {l.status !== 'HIDDEN' && (
+                      {l.status !== 'REJECTED' && l.status !== 'SOLD' && (
                         <button
+                          disabled={processingId === l.id}
+                          onClick={() => handleUpdateStatus(l.id, 'REJECTED')}
+                          className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 disabled:opacity-50 text-rose-600 border border-rose-200 text-xs font-bold transition cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Ban className="w-3.5 h-3.5" />
+                          <span>Từ chối</span>
+                        </button>
+                      )}
+                      {l.status !== 'HIDDEN' && l.status !== 'SOLD' && (
+                        <button
+                          disabled={processingId === l.id}
                           onClick={() => handleUpdateStatus(l.id, 'HIDDEN')}
-                          className="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition cursor-pointer inline-flex items-center gap-1"
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-xs font-bold transition cursor-pointer inline-flex items-center gap-1"
                         >
                           <XCircle className="w-3.5 h-3.5" />
-                          <span>Gỡ bài</span>
+                          <span>Ẩn</span>
                         </button>
                       )}
                     </td>
@@ -230,6 +290,44 @@ export function ModeratorListingsPage() {
           </table>
         </div>
       </div>
+
+      {/* Preview Detail Modal */}
+      {previewListing && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white max-w-lg w-full rounded-3xl p-6 shadow-2xl border border-slate-200 relative space-y-4 max-h-[90vh] overflow-y-auto">
+            <button
+              onClick={() => setPreviewListing(null)}
+              className="absolute top-4 right-4 p-1.5 rounded-full hover:bg-slate-100 text-slate-400"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <div className="text-xs font-mono text-slate-400">MÃ TIN #{previewListing.id} • {previewListing.status}</div>
+            <h3 className="text-lg font-bold text-slate-900">{previewListing.title}</h3>
+            <div className="text-xl font-black text-stu-orange">{formatVND(previewListing.price)}</div>
+            <img
+              src={resolveAssetUrl(previewListing.primaryImageUrl) || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600'}
+              alt={previewListing.title}
+              className="w-full h-56 object-cover rounded-2xl border border-slate-200"
+            />
+            <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl whitespace-pre-line">
+              {previewListing.description || 'Không có mô tả chi tiết.'}
+            </p>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button variant="outline" size="sm" onClick={() => setPreviewListing(null)}>Đóng</Button>
+              {previewListing.status !== 'REJECTED' && (
+                <Button variant="outline" size="sm" className="text-rose-600 border-rose-200" onClick={() => handleUpdateStatus(previewListing.id, 'REJECTED')}>
+                  Từ chối
+                </Button>
+              )}
+              {previewListing.status !== 'ACTIVE' && (
+                <Button size="sm" className="bg-emerald-600 text-white" onClick={() => handleUpdateStatus(previewListing.id, 'ACTIVE')}>
+                  Phê duyệt
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

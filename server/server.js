@@ -985,7 +985,49 @@ app.get('/api/v1/listings/:id', async (req, res) => {
   }
 });
 
-// Create New Listing (with validation & forbidden_keywords auto-screening)
+// Helper: Smart Vietnamese keyword matcher (blocks accented AND unaccented bypasses without false positives like "bảng giá" vs "bằng giả")
+function normalizeVietnamese(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+}
+
+function matchesForbiddenKeyword(text, keyword) {
+  const rawLower = String(text || '').toLowerCase().replace(/\s+/g, ' ');
+  const kwLower = String(keyword || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  if (!kwLower) return false;
+  if (rawLower.includes(kwLower)) return true;
+
+  // Check unaccented bypass: split into words and compare normalized sequences where raw slice has no contradicting accents
+  const normKw = normalizeVietnamese(kwLower);
+  const rawWords = rawLower.split(/[^a-z0-9àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ_]+/i).filter(Boolean);
+  const kwWords = normKw.split(/\s+/).filter(Boolean);
+  if (kwWords.length === 0) return false;
+
+  const vnDiacriticRegex = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+  for (let i = 0; i <= rawWords.length - kwWords.length; i++) {
+    const slice = rawWords.slice(i, i + kwWords.length);
+    const normSlice = slice.map(normalizeVietnamese).join(' ');
+    if (normSlice === normKw && !vnDiacriticRegex.test(slice.join(' '))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Helper: Screen text against active forbidden_keywords in stu_moderation_db
+async function screenForbiddenKeywords(text) {
+  const [keywords] = await pool.query(
+    'SELECT keyword, severity, category FROM stu_moderation_db.forbidden_keywords WHERE is_active = 1'
+  );
+  const matchedAutoReject = keywords.find((k) => k.severity === 'AUTO_REJECT' && matchesForbiddenKeyword(text, k.keyword));
+  const matchedFlag = keywords.find((k) => k.severity === 'FLAG_FOR_REVIEW' && matchesForbiddenKeyword(text, k.keyword));
+  return { matchedAutoReject, matchedFlag };
+}
+
+// Create New Listing (with strict validation & forbidden_keywords auto-screening)
 app.post('/api/v1/listings', authenticateToken, async (req, res) => {
   try {
     const {
@@ -1002,24 +1044,50 @@ app.post('/api/v1/listings', authenticateToken, async (req, res) => {
       meetupTime,
     } = req.body;
 
-    const cleanTitle = (title || '').trim();
-    const cleanDesc = (description || '').trim();
-    if (!cleanTitle || !cleanDesc || categoryId === undefined || categoryId === null) {
-      return failure(res, 'Vui lòng cung cấp đầy đủ Tiêu đề, Danh mục và Mô tả sản phẩm', 400);
+    const cleanTitle = String(title || '').trim();
+    const cleanDesc = String(description || '').trim();
+    const cleanPostType = String(postType || 'SELL').toUpperCase();
+    const catId = Number(categoryId);
+
+    if (!['SELL', 'EXCHANGE', 'GIVEAWAY'].includes(cleanPostType)) {
+      return failure(res, 'Hình thức đăng tin không hợp lệ (chỉ chấp nhận SELL, EXCHANGE hoặc GIVEAWAY)', 400);
+    }
+    if (!cleanTitle || cleanTitle.length < 5 || cleanTitle.length > 200) {
+      return failure(res, 'Tiêu đề tin đăng phải dài từ 5 đến 200 ký tự', 400);
+    }
+    if (!cleanDesc || cleanDesc.length < 10 || cleanDesc.length > 5000) {
+      return failure(res, 'Mô tả sản phẩm phải dài từ 10 đến 5000 ký tự', 400);
+    }
+    if (!Number.isInteger(catId) || catId <= 0) {
+      return failure(res, 'Vui lòng chọn danh mục sản phẩm hợp lệ', 400);
     }
 
-    const numPrice = Number(price);
-    if (isNaN(numPrice) || numPrice < 0) {
+    const [catRows] = await pool.query(
+      'SELECT id, is_active FROM stu_listing_db.categories WHERE id = ?',
+      [catId]
+    );
+    if (catRows.length === 0 || !catRows[0].is_active) {
+      return failure(res, 'Danh mục sản phẩm không tồn tại hoặc đang bị tạm ẩn', 400);
+    }
+
+    const rawPrice = cleanPostType === 'GIVEAWAY' || cleanPostType === 'EXCHANGE' ? 0 : Number(price);
+    if (!Number.isFinite(rawPrice) || rawPrice < 0) {
       return failure(res, 'Giá bán không được âm và phải là số hợp lệ', 400);
     }
-    if (postType === 'SELL' && numPrice <= 0) {
+    if (rawPrice > 500000000) {
+      return failure(res, 'Mức giá vượt quá giới hạn cho phép trên sàn sinh viên STU (tối đa 500.000.000 VNĐ)', 400);
+    }
+    if (cleanPostType === 'SELL' && rawPrice <= 0) {
       return failure(res, 'Tin đăng bán cần nhập mức giá lớn hơn 0 VNĐ (hoặc chọn hình thức Trao đổi / Tặng bạn STU)', 400);
+    }
+    const numPrice = rawPrice;
+
+    if (Array.isArray(images) && images.length > 5) {
+      return failure(res, 'Mỗi tin đăng chỉ được phép tải lên tối đa 5 hình ảnh', 400);
     }
 
     // Automatic forbidden keywords check from stu_moderation_db
-    const [keywords] = await pool.query('SELECT keyword, severity, category FROM stu_moderation_db.forbidden_keywords WHERE is_active = 1');
-    const combinedText = `${cleanTitle} ${cleanDesc}`.toLowerCase();
-    const matchedAutoReject = keywords.find((k) => k.severity === 'AUTO_REJECT' && combinedText.includes(k.keyword.toLowerCase()));
+    const { matchedAutoReject, matchedFlag } = await screenForbiddenKeywords(`${cleanTitle} ${cleanDesc}`);
     if (matchedAutoReject) {
       await recordModerationLog({
         moderatorId: req.user.id,
@@ -1034,7 +1102,6 @@ app.post('/api/v1/listings', authenticateToken, async (req, res) => {
         400
       );
     }
-    const matchedFlag = keywords.find((k) => k.severity === 'FLAG_FOR_REVIEW' && combinedText.includes(k.keyword.toLowerCase()));
 
     // Map itemCondition to DB Enum
     let dbCondition = 'USED_GOOD';
@@ -1048,16 +1115,16 @@ app.post('/api/v1/listings', authenticateToken, async (req, res) => {
 
     let finalLocationNotes = 'Khuôn viên trường Đại học Công Nghệ Sài Gòn (STU)';
     if (locationNotes) {
-      finalLocationNotes = locationNotes;
+      finalLocationNotes = String(locationNotes).slice(0, 255);
     } else if (campusLocation) {
-      finalLocationNotes = meetupTime ? `${campusLocation} • ${meetupTime}` : campusLocation;
+      finalLocationNotes = (meetupTime ? `${campusLocation} • ${meetupTime}` : campusLocation).slice(0, 255);
     }
 
     const [result] = await pool.query(
       `INSERT INTO stu_listing_db.listings 
        (seller_id, category_id, title, description, price, item_condition, status, location_notes)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [req.user.id, Number(categoryId), cleanTitle, cleanDesc, numPrice, dbCondition, status, finalLocationNotes]
+      [req.user.id, catId, cleanTitle, cleanDesc, numPrice, dbCondition, status, finalLocationNotes]
     );
 
     const listingId = result.insertId;
@@ -1135,68 +1202,219 @@ app.post('/api/v1/listings', authenticateToken, async (req, res) => {
   }
 });
 
-// Update Status (SOLD, HIDDEN, ACTIVE, DRAFT) with strict ownership & moderation guard
+// Update Status (SOLD, HIDDEN, ACTIVE, DRAFT, PENDING_APPROVAL) with strict ownership, enum & moderation guard
 app.patch('/api/v1/listings/:id/status', authenticateToken, async (req, res) => {
   try {
     const { status } = req.body;
     const listingId = Number(req.params.id);
-    const [existing] = await pool.query('SELECT id, seller_id, status FROM stu_listing_db.listings WHERE id = ?', [listingId]);
-    if (existing.length === 0) return failure(res, 'Không tìm thấy tin đăng', 404);
+    if (!Number.isInteger(listingId) || listingId <= 0) {
+      return failure(res, 'Mã tin đăng không hợp lệ', 400);
+    }
 
+    const allowedSellerStatuses = ['DRAFT', 'PENDING_APPROVAL', 'ACTIVE', 'SOLD', 'HIDDEN'];
+    const allowedStaffStatuses = [...allowedSellerStatuses, 'REJECTED', 'TRADING', 'RESERVED', 'EXCHANGED'];
     const isAdmin = req.user.role === 'ADMIN' || req.user.role === 'MODERATOR';
-    if (existing[0].seller_id !== req.user.id && !isAdmin) {
+
+    if (!status || !(isAdmin ? allowedStaffStatuses : allowedSellerStatuses).includes(status)) {
+      return failure(res, 'Trạng thái tin đăng không hợp lệ', 400);
+    }
+
+    const [existing] = await pool.query(
+      'SELECT id, seller_id, title, description, status FROM stu_listing_db.listings WHERE id = ?',
+      [listingId]
+    );
+    if (existing.length === 0) return failure(res, 'Không tìm thấy tin đăng', 404);
+    const cur = existing[0];
+
+    if (cur.seller_id !== req.user.id && !isAdmin) {
       return failure(res, 'Bạn không có quyền thay đổi trạng thái bài đăng của người khác', 403);
     }
 
-    // Prevent seller from bypassing moderation directly from PENDING_APPROVAL/REJECTED to ACTIVE
-    if (!isAdmin && status === 'ACTIVE' && ['PENDING_APPROVAL', 'REJECTED'].includes(existing[0].status)) {
-      return failure(res, 'Tin đăng chưa được kiểm duyệt hoặc đã bị từ chối không thể tự chuyển sang Đang hiển thị.', 403);
+    // Prevent seller from bypassing moderation directly from DRAFT/PENDING_APPROVAL/REJECTED to ACTIVE
+    if (!isAdmin && status === 'ACTIVE' && ['DRAFT', 'PENDING_APPROVAL', 'REJECTED'].includes(cur.status)) {
+      return failure(
+        res,
+        'Tin nháp, chờ duyệt hoặc bị từ chối cần gửi Ban Kiểm Duyệt STU phê duyệt trước khi hiển thị công khai.',
+        403
+      );
     }
 
-    await pool.query('UPDATE stu_listing_db.listings SET status = ? WHERE id = ?', [status, listingId]);
+    // Prevent seller from reopening/hiding a listing currently in an accepted/confirmed transaction
+    if (!isAdmin && ['DRAFT', 'HIDDEN'].includes(status)) {
+      const [activeTx] = await pool.query(
+        "SELECT COUNT(*) as cnt FROM stu_transaction_db.transactions WHERE listing_id = ? AND status IN ('ACCEPTED', 'CONFIRMED', 'DISPUTED')",
+        [listingId]
+      );
+      if (Number(activeTx[0]?.cnt || 0) > 0) {
+        return failure(res, 'Tin đăng đang có giao dịch hẹn gặp tại STU nên không thể ẩn hoặc chuyển về nháp.', 409);
+      }
+    }
+
+    // Re-screen keywords if submitting for review
+    if (status === 'PENDING_APPROVAL') {
+      const { matchedAutoReject } = await screenForbiddenKeywords(`${cur.title} ${cur.description}`);
+      if (matchedAutoReject) {
+        return failure(
+          res,
+          `Nội dung tin đăng chứa từ khóa bị cấm "${matchedAutoReject.keyword}". Vui lòng chỉnh sửa trước khi gửi duyệt.`,
+          400
+        );
+      }
+    }
+
+    await pool.query('UPDATE stu_listing_db.listings SET status = ?, updated_at = NOW() WHERE id = ?', [status, listingId]);
     return success(res, { id: listingId, status }, 'Cập nhật trạng thái tin thành công');
   } catch (err) {
     return failure(res, err.message, 500);
   }
 });
 
-// Update Listing Details (Title, Description, Price, Status) with ownership check
+// Update Listing Details (Title, Description, Price, Status) with full validation & keyword re-screening
 app.put('/api/v1/listings/:id', authenticateToken, async (req, res) => {
   try {
     const listingId = Number(req.params.id);
-    const { title, description, price, status, locationNotes } = req.body;
+    if (!Number.isInteger(listingId) || listingId <= 0) {
+      return failure(res, 'Mã tin đăng không hợp lệ', 400);
+    }
 
-    const [existing] = await pool.query('SELECT id, seller_id, status FROM stu_listing_db.listings WHERE id = ?', [listingId]);
+    const { title, description, price, status, locationNotes, categoryId } = req.body;
+
+    const [existing] = await pool.query(
+      'SELECT id, seller_id, title, description, price, status, category_id FROM stu_listing_db.listings WHERE id = ?',
+      [listingId]
+    );
     if (existing.length === 0) return failure(res, 'Không tìm thấy tin đăng', 404);
+    const cur = existing[0];
+
     const isAdmin = req.user.role === 'ADMIN';
-    if (existing[0].seller_id !== req.user.id && !isAdmin) {
+    if (cur.seller_id !== req.user.id && !isAdmin) {
       return failure(res, 'Bạn không có quyền chỉnh sửa bài đăng của người khác', 403);
     }
 
-    const nextStatus =
-      !isAdmin && status === 'ACTIVE' && ['PENDING_APPROVAL', 'REJECTED'].includes(existing[0].status)
-        ? existing[0].status
-        : status;
+    if (!isAdmin && cur.status === 'SOLD') {
+      return failure(res, 'Tin đăng đã hoàn tất giao dịch (SOLD) không thể chỉnh sửa nội dung.', 400);
+    }
+
+    if (!isAdmin) {
+      const [activeTx] = await pool.query(
+        "SELECT COUNT(*) as cnt FROM stu_transaction_db.transactions WHERE listing_id = ? AND status IN ('ACCEPTED', 'CONFIRMED', 'DISPUTED')",
+        [listingId]
+      );
+      if (Number(activeTx[0]?.cnt || 0) > 0) {
+        return failure(res, 'Tin đăng đang có giao dịch hẹn gặp tại STU nên không thể chỉnh sửa lúc này.', 409);
+      }
+    }
+
+    const nextTitle = title !== undefined ? String(title).trim() : cur.title;
+    const nextDesc = description !== undefined ? String(description).trim() : cur.description;
+    if (!nextTitle || nextTitle.length < 5 || nextTitle.length > 200) {
+      return failure(res, 'Tiêu đề tin đăng phải dài từ 5 đến 200 ký tự', 400);
+    }
+    if (!nextDesc || nextDesc.length < 10 || nextDesc.length > 5000) {
+      return failure(res, 'Mô tả chi tiết đồ dùng phải dài từ 10 đến 5000 ký tự', 400);
+    }
+
+    let nextPrice = Number(cur.price);
+    if (price !== undefined && price !== '') {
+      const parsedPrice = Number(price);
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+        return failure(res, 'Giá bán không được âm và phải là số hợp lệ', 400);
+      }
+      if (parsedPrice > 500000000) {
+        return failure(res, 'Mức giá vượt quá giới hạn cho phép (tối đa 500.000.000 VNĐ)', 400);
+      }
+      nextPrice = parsedPrice;
+    }
+
+    let nextCategoryId = cur.category_id;
+    if (categoryId !== undefined && categoryId !== null && categoryId !== '') {
+      const parsedCat = Number(categoryId);
+      if (!Number.isInteger(parsedCat) || parsedCat <= 0) {
+        return failure(res, 'Danh mục sản phẩm không hợp lệ', 400);
+      }
+      const [catRows] = await pool.query('SELECT id, is_active FROM stu_listing_db.categories WHERE id = ?', [parsedCat]);
+      if (catRows.length === 0 || !catRows[0].is_active) {
+        return failure(res, 'Danh mục sản phẩm không tồn tại hoặc đang bị tạm ẩn', 400);
+      }
+      nextCategoryId = parsedCat;
+    }
+
+    // Validate status transition strictly
+    const allowedUpdateStatuses = ['DRAFT', 'PENDING_APPROVAL', 'ACTIVE', 'SOLD', 'HIDDEN'];
+    let nextStatus = cur.status;
+    if (status !== undefined && status !== null && status !== '') {
+      if (!allowedUpdateStatuses.includes(status)) {
+        return failure(res, 'Trạng thái cập nhật không hợp lệ', 400);
+      }
+      if (!isAdmin && status === 'ACTIVE' && ['DRAFT', 'PENDING_APPROVAL', 'REJECTED'].includes(cur.status)) {
+        return failure(
+          res,
+          'Tin nháp, chờ duyệt hoặc bị từ chối không thể tự chuyển sang Đang hiển thị. Hãy gửi lại Ban Kiểm Duyệt STU.',
+          403
+        );
+      }
+      nextStatus = status;
+    }
+
+    // Re-screen forbidden keywords on updated title & description to prevent bypass after approval
+    const { matchedAutoReject, matchedFlag } = await screenForbiddenKeywords(`${nextTitle} ${nextDesc}`);
+    if (matchedAutoReject) {
+      await recordModerationLog({
+        moderatorId: req.user.id,
+        actionType: 'AUTO_REJECT_KEYWORD',
+        targetType: 'LISTING',
+        targetId: listingId,
+        reason: `Chặn cập nhật tin #${listingId} chứa từ khóa cấm "${matchedAutoReject.keyword}" (${matchedAutoReject.category})`,
+      });
+      return failure(
+        res,
+        `Nội dung chỉnh sửa vi phạm quy chế STU: chứa từ khóa bị cấm "${matchedAutoReject.keyword}".`,
+        400
+      );
+    }
+    if (matchedFlag) {
+      await recordModerationLog({
+        moderatorId: req.user.id,
+        actionType: 'FLAG_KEYWORD',
+        targetType: 'LISTING',
+        targetId: listingId,
+        reason: `Tin đăng #${listingId} sau khi chỉnh sửa chứa từ khóa nhạy cảm "${matchedFlag.keyword}".`,
+      });
+    }
+
+    if (nextPrice >= 10000000 && nextPrice !== Number(cur.price)) {
+      await recordAuditLog({
+        actorId: req.user.id,
+        actorName: req.user.fullName,
+        actorRole: req.user.role,
+        action: 'ABNORMAL_PRICE_ALERT',
+        targetType: 'LISTING',
+        targetId: listingId,
+        details: `Cảnh báo chỉnh sửa tin #${listingId} lên mức giá cao bất thường (${nextPrice.toLocaleString('vi-VN')} đ): "${nextTitle}".`,
+      });
+    }
 
     await pool.query(
       `UPDATE stu_listing_db.listings 
-       SET title = COALESCE(?, title),
-           description = COALESCE(?, description),
-           price = COALESCE(?, price),
-           status = COALESCE(?, status),
+       SET title = ?,
+           description = ?,
+           price = ?,
+           category_id = ?,
+           status = ?,
            location_notes = COALESCE(?, location_notes),
            updated_at = NOW()
        WHERE id = ?`,
       [
-        title !== undefined ? title.trim() : null,
-        description !== undefined ? description : null,
-        price !== undefined && price !== '' ? Number(price) : null,
-        nextStatus || null,
-        locationNotes || null,
+        nextTitle,
+        nextDesc,
+        nextPrice,
+        nextCategoryId,
+        nextStatus,
+        locationNotes ? String(locationNotes).slice(0, 255) : null,
         listingId,
       ]
     );
-    return success(res, { id: listingId, title, price, status: nextStatus }, 'Cập nhật tin đăng thành công!');
+    return success(res, { id: listingId, title: nextTitle, price: nextPrice, status: nextStatus }, 'Cập nhật tin đăng thành công!');
   } catch (err) {
     return failure(res, err.message, 500);
   }
@@ -1235,14 +1453,29 @@ app.put('/api/v1/users/me', authenticateToken, async (req, res) => {
   }
 });
 
-// Delete Listing (verify ownership BEFORE deleting images!)
+// Delete Listing (verify ID, ownership & active transaction guard BEFORE deleting!)
 app.delete('/api/v1/listings/:id', authenticateToken, async (req, res) => {
   try {
     const listingId = Number(req.params.id);
-    const [existing] = await pool.query('SELECT id, seller_id FROM stu_listing_db.listings WHERE id = ?', [listingId]);
+    if (!Number.isInteger(listingId) || listingId <= 0) {
+      return failure(res, 'Mã tin đăng không hợp lệ', 400);
+    }
+    const [existing] = await pool.query('SELECT id, seller_id, title FROM stu_listing_db.listings WHERE id = ?', [listingId]);
     if (existing.length === 0) return failure(res, 'Không tìm thấy tin đăng', 404);
     if (existing[0].seller_id !== req.user.id && req.user.role !== 'ADMIN') {
       return failure(res, 'Bạn không có quyền xóa bài đăng của người khác', 403);
+    }
+
+    const [openTx] = await pool.query(
+      "SELECT COUNT(*) as cnt FROM stu_transaction_db.transactions WHERE listing_id = ? AND status IN ('REQUESTED', 'ACCEPTED', 'CONFIRMED', 'DISPUTED')",
+      [listingId]
+    );
+    if (Number(openTx[0]?.cnt || 0) > 0) {
+      return failure(
+        res,
+        'Không thể xóa tin đăng vì đang có giao dịch chờ xác nhận hoặc đang diễn ra tại STU. Vui lòng hoàn tất hoặc hủy giao dịch trước.',
+        409
+      );
     }
 
     await pool.query('DELETE FROM stu_listing_db.listing_images WHERE listing_id = ?', [listingId]);
@@ -1919,32 +2152,64 @@ app.delete('/api/v1/notifications/:id', authenticateToken, async (req, res) => {
 // REPORTS & REVIEWS API ENDPOINTS
 // ==========================================
 
-// Submit Violation Report
+// Submit Violation Report (with target validation, anti-self-report & duplicate report guard)
 app.post('/api/v1/reports', authenticateToken, async (req, res) => {
   try {
     const { targetType = 'LISTING', targetId, reason = 'SPAM', details, evidenceImageUrl } = req.body;
-    if (!targetId) return failure(res, 'Thiếu đối tượng cần báo cáo vi phạm', 400);
+    const cleanTargetType = String(targetType || 'LISTING').toUpperCase();
+    const numTargetId = Number(targetId);
+    const cleanDetails = String(details || '').trim();
 
-    // Prevent self-reporting own listing or self user
-    if (targetType === 'USER' && Number(targetId) === req.user.id) {
-      return failure(res, 'Bạn không thể tự báo cáo tài khoản của chính mình (CANNOT_REPORT_SELF)', 400);
+    if (!['LISTING', 'USER', 'COMMENT', 'MESSAGE'].includes(cleanTargetType)) {
+      return failure(res, 'Loại đối tượng báo cáo không hợp lệ', 400);
     }
-    if (targetType === 'LISTING') {
-      const [listingRows] = await pool.query('SELECT seller_id, title FROM stu_listing_db.listings WHERE id = ?', [targetId]);
+    if (!Number.isInteger(numTargetId) || numTargetId <= 0) {
+      return failure(res, 'Mã đối tượng cần báo cáo vi phạm không hợp lệ', 400);
+    }
+    if (!cleanDetails || cleanDetails.length < 10 || cleanDetails.length > 2000) {
+      return failure(res, 'Vui lòng mô tả chi tiết bằng chứng vi phạm (tối thiểu 10 ký tự, tối đa 2000 ký tự)', 400);
+    }
+
+    const allowedReasons = ['SPAM', 'PROHIBITED_GOODS', 'FRAUD_SCAM', 'OFFENSIVE_CONTENT', 'INAPPROPRIATE_BEHAVIOR', 'OTHER'];
+    if (!allowedReasons.includes(reason)) {
+      return failure(res, 'Lý do báo cáo vi phạm không hợp lệ', 400);
+    }
+
+    // Prevent self-reporting & verify target exists
+    if (cleanTargetType === 'USER') {
+      if (numTargetId === req.user.id) {
+        return failure(res, 'Bạn không thể tự báo cáo tài khoản của chính mình (CANNOT_REPORT_SELF)', 400);
+      }
+      const [uRows] = await pool.query('SELECT id FROM stu_identity_db.users WHERE id = ?', [numTargetId]);
+      if (uRows.length === 0) return failure(res, 'Không tìm thấy tài khoản sinh viên cần báo cáo', 404);
+    } else if (cleanTargetType === 'LISTING') {
+      const [listingRows] = await pool.query('SELECT seller_id, title FROM stu_listing_db.listings WHERE id = ?', [numTargetId]);
       if (listingRows.length === 0) return failure(res, 'Không tìm thấy tin đăng cần báo cáo', 404);
       if (listingRows[0].seller_id === req.user.id) {
         return failure(res, 'Bạn không thể tự báo cáo tin đăng của chính mình (CANNOT_REPORT_SELF)', 400);
       }
     }
 
-    const allowedReasons = ['SPAM', 'PROHIBITED_GOODS', 'FRAUD_SCAM', 'OFFENSIVE_CONTENT', 'INAPPROPRIATE_BEHAVIOR', 'OTHER'];
-    const safeReason = allowedReasons.includes(reason) ? reason : 'OTHER';
+    // Duplicate open report guard (prevent spamming multiple pending reports for same target)
+    const [dupReports] = await pool.query(
+      `SELECT id FROM stu_moderation_db.reports
+       WHERE reporter_id = ? AND target_type = ? AND target_id = ? AND status IN ('PENDING', 'INVESTIGATING')
+       LIMIT 1`,
+      [req.user.id, cleanTargetType, numTargetId]
+    );
+    if (dupReports.length > 0) {
+      return failure(
+        res,
+        'Bạn đã gửi báo cáo vi phạm cho đối tượng này và hồ sơ đang chờ Ban Kiểm Duyệt STU xử lý!',
+        409
+      );
+    }
 
     const [result] = await pool.query(
       `INSERT INTO stu_moderation_db.reports
        (reporter_id, target_type, target_id, reason, details, evidence_image_url, status)
        VALUES (?, ?, ?, ?, ?, ?, 'PENDING')`,
-      [req.user.id, targetType, targetId, safeReason, details || 'Báo cáo từ sinh viên STU', evidenceImageUrl || null]
+      [req.user.id, cleanTargetType, numTargetId, reason, cleanDetails, evidenceImageUrl || null]
     );
 
     // Notify moderators
@@ -1954,7 +2219,7 @@ app.post('/api/v1/reports', authenticateToken, async (req, res) => {
         await pool.query(
           `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
            VALUES (?, 'Có báo cáo vi phạm mới cần xử lý', ?, 'WARNING', '/moderator/reports')`,
-          [m.id, `${req.user.fullName} vừa báo cáo ${targetType} #${targetId} với lý do ${safeReason}.`]
+          [m.id, `${req.user.fullName} vừa báo cáo ${cleanTargetType} #${numTargetId} với lý do ${reason}.`]
         );
       }
     } catch (e) {}
@@ -1971,7 +2236,7 @@ app.get('/api/v1/moderation/reports', authenticateToken, requireRole('MODERATOR'
     const [rows] = await pool.query(`
       SELECT r.*, u.full_name as reporterName, u.student_id as reporterStudentCode,
              l.title as listingTitle, l.seller_id as listingSellerId,
-             su.full_name as targetUserName, su.student_id as targetUserStudentCode,
+             su.full_name as targetUserName, su.student_id as targetUserStudentCode, su.role as targetUserRole,
              mu.full_name as moderatorName
       FROM stu_moderation_db.reports r
       LEFT JOIN stu_identity_db.users u ON r.reporter_id = u.id
@@ -1986,33 +2251,53 @@ app.get('/api/v1/moderation/reports', authenticateToken, requireRole('MODERATOR'
   }
 });
 
-// Moderator: Resolve Report with full enforcement (remove listing / warn / ban / forward CTSV)
+// Moderator: Resolve Report with full enforcement, duplicate-close & privilege protection guards
 app.patch('/api/v1/moderation/reports/:id', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
   try {
-    const reportId = req.params.id;
+    const reportId = Number(req.params.id);
+    if (!Number.isInteger(reportId) || reportId <= 0) {
+      return failure(res, 'Mã báo cáo vi phạm không hợp lệ', 400);
+    }
+
     const { status = 'RESOLVED', resolutionAction = 'WARNING_SENT', resolutionNotes = '', forwardToCtsv = false } = req.body;
+
+    const validStatuses = ['INVESTIGATING', 'RESOLVED', 'DISMISSED'];
+    if (!validStatuses.includes(status)) {
+      return failure(res, 'Trạng thái xử lý báo cáo không hợp lệ', 400);
+    }
+
+    const validInputActions = ['NO_ACTION', 'WARNING_SENT', 'CONTENT_REMOVED', 'USER_TEMPORARILY_BANNED', 'USER_PERMANENTLY_BANNED', 'FORWARDED_CTSV'];
+    if (!validInputActions.includes(resolutionAction)) {
+      return failure(res, 'Hình thức xử lý vi phạm không hợp lệ', 400);
+    }
 
     const [repRows] = await pool.query('SELECT * FROM stu_moderation_db.reports WHERE id = ?', [reportId]);
     if (repRows.length === 0) return failure(res, 'Không tìm thấy hồ sơ báo cáo vi phạm', 404);
     const report = repRows[0];
 
-    const validActions = ['NO_ACTION', 'WARNING_SENT', 'CONTENT_REMOVED', 'USER_TEMPORARILY_BANNED', 'USER_PERMANENTLY_BANNED'];
-    const dbAction = validActions.includes(resolutionAction)
-      ? resolutionAction
-      : (resolutionAction === 'FORWARDED_CTSV' ? 'WARNING_SENT' : 'WARNING_SENT');
+    // Guard: Prevent overwriting/re-penalizing an already closed report
+    if (['RESOLVED', 'DISMISSED'].includes(report.status)) {
+      return failure(
+        res,
+        'Hồ sơ báo cáo vi phạm này đã được xử lý hoàn tất trước đó, không thể xử lý lặp lại!',
+        409
+      );
+    }
 
-    const finalNotes = (resolutionAction === 'FORWARDED_CTSV' || forwardToCtsv)
-      ? `[Chuyển hồ sơ Phòng Công tác Sinh viên STU] ${resolutionNotes || 'Vi phạm nghiêm trọng cần Phòng CTSV xác minh.'}`
-      : (resolutionNotes || `Đã xử lý bởi ${req.user.fullName}`);
+    const cleanNotes = String(resolutionNotes || '').trim();
+    const isPunitive = ['CONTENT_REMOVED', 'USER_TEMPORARILY_BANNED', 'USER_PERMANENTLY_BANNED', 'FORWARDED_CTSV'].includes(resolutionAction);
+    if (isPunitive && cleanNotes.length < 5) {
+      return failure(
+        res,
+        'Vui lòng nhập lý do / ghi chú xử lý chi tiết (tối thiểu 5 ký tự) khi gỡ bài, khóa tài khoản hoặc chuyển Phòng CTSV.',
+        400
+      );
+    }
 
-    await pool.query(
-      `UPDATE stu_moderation_db.reports
-       SET status = ?, assigned_moderator_id = ?, resolution_action = ?, resolution_notes = ?, resolved_at = NOW()
-       WHERE id = ?`,
-      [status, req.user.id, dbAction, finalNotes, reportId]
-    );
+    const validDbActions = ['NO_ACTION', 'WARNING_SENT', 'CONTENT_REMOVED', 'USER_TEMPORARILY_BANNED', 'USER_PERMANENTLY_BANNED'];
+    const dbAction = validDbActions.includes(resolutionAction) ? resolutionAction : 'WARNING_SENT';
 
-    // Find offending user ID
+    // Find offending user ID & verify privilege hierarchy BEFORE mutating DB
     let offendingUserId = null;
     if (report.target_type === 'LISTING') {
       const [lRows] = await pool.query('SELECT seller_id, title FROM stu_listing_db.listings WHERE id = ?', [report.target_id]);
@@ -2021,54 +2306,87 @@ app.patch('/api/v1/moderation/reports/:id', authenticateToken, requireRole('MODE
       offendingUserId = report.target_id;
     }
 
-    // Execute enforcement actions
-    if (dbAction === 'CONTENT_REMOVED' && report.target_type === 'LISTING') {
-      await pool.query("UPDATE stu_listing_db.listings SET status = 'HIDDEN' WHERE id = ?", [report.target_id]);
+    if (offendingUserId && (dbAction === 'USER_TEMPORARILY_BANNED' || dbAction === 'USER_PERMANENTLY_BANNED')) {
+      if (Number(offendingUserId) === req.user.id) {
+        return failure(res, 'Bạn không thể tự khóa tài khoản của chính mình qua quy trình báo cáo!', 403);
+      }
+      const [offRows] = await pool.query('SELECT id, role FROM stu_identity_db.users WHERE id = ?', [offendingUserId]);
+      if (offRows.length > 0) {
+        if (offRows[0].role === 'ADMIN') {
+          return failure(res, 'Không thể khóa tài khoản Quản trị viên (ADMIN) từ chức năng xử lý báo cáo vi phạm!', 403);
+        }
+        if (req.user.role === 'MODERATOR' && offRows[0].role === 'MODERATOR') {
+          return failure(res, 'Kiểm duyệt viên không có quyền khóa tài khoản của Kiểm duyệt viên khác; vui lòng chuyển Quản trị viên xử lý!', 403);
+        }
+      }
     }
 
-    if (offendingUserId && (dbAction === 'WARNING_SENT' || dbAction === 'USER_TEMPORARILY_BANNED' || dbAction === 'USER_PERMANENTLY_BANNED')) {
-      const penaltyType = dbAction === 'USER_PERMANENTLY_BANNED'
-        ? 'PERMANENT_BAN'
-        : dbAction === 'USER_TEMPORARILY_BANNED'
-        ? 'TEMPORARY_BAN'
-        : 'WARNING';
-      const durationDays = penaltyType === 'TEMPORARY_BAN' ? 7 : null;
-      const expiresAt = penaltyType === 'TEMPORARY_BAN' ? new Date(Date.now() + 7 * 86400000) : null;
+    const finalNotes = (resolutionAction === 'FORWARDED_CTSV' || forwardToCtsv)
+      ? `[Chuyển hồ sơ Phòng Công tác Sinh viên STU] ${cleanNotes || 'Vi phạm nghiêm trọng cần Phòng CTSV xác minh.'}`
+      : (cleanNotes || `Đã xử lý bởi ${req.user.fullName}`);
 
-      await pool.query(
-        `INSERT INTO stu_moderation_db.penalties (user_id, report_id, penalty_type, reason, duration_days, issued_by, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [offendingUserId, reportId, penaltyType, finalNotes.slice(0, 250), durationDays, req.user.id, expiresAt]
-      );
+    await pool.query(
+      `UPDATE stu_moderation_db.reports
+       SET status = ?, assigned_moderator_id = ?, resolution_action = ?, resolution_notes = ?,
+           resolved_at = CASE WHEN ? IN ('RESOLVED', 'DISMISSED') THEN NOW() ELSE resolved_at END
+       WHERE id = ?`,
+      [status, req.user.id, dbAction, finalNotes, status, reportId]
+    );
 
-      if (penaltyType === 'TEMPORARY_BAN' || penaltyType === 'PERMANENT_BAN') {
-        await pool.query("UPDATE stu_identity_db.users SET status = 'LOCKED' WHERE id = ?", [offendingUserId]);
-        await pool.query("UPDATE stu_listing_db.listings SET status = 'HIDDEN' WHERE seller_id = ? AND status = 'ACTIVE'", [offendingUserId]);
+    // Execute enforcement actions only when RESOLVED
+    if (status === 'RESOLVED') {
+      if (dbAction === 'CONTENT_REMOVED' && report.target_type === 'LISTING') {
+        await pool.query("UPDATE stu_listing_db.listings SET status = 'HIDDEN' WHERE id = ?", [report.target_id]);
       }
 
-      try {
+      if (offendingUserId && (dbAction === 'WARNING_SENT' || dbAction === 'USER_TEMPORARILY_BANNED' || dbAction === 'USER_PERMANENTLY_BANNED')) {
+        const penaltyType = dbAction === 'USER_PERMANENTLY_BANNED'
+          ? 'PERMANENT_BAN'
+          : dbAction === 'USER_TEMPORARILY_BANNED'
+          ? 'TEMPORARY_BAN'
+          : 'WARNING';
+        const durationDays = penaltyType === 'TEMPORARY_BAN' ? 7 : null;
+        const expiresAt = penaltyType === 'TEMPORARY_BAN' ? new Date(Date.now() + 7 * 86400000) : null;
+
         await pool.query(
-          `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
-           VALUES (?, ?, ?, 'WARNING', '/profile')`,
-          [
-            offendingUserId,
-            penaltyType === 'WARNING' ? 'Cảnh cáo vi phạm từ Ban Kiểm Duyệt STU' : 'Tài khoản bị hạn chế do vi phạm quy chế STU',
-            finalNotes,
-          ]
+          `INSERT INTO stu_moderation_db.penalties (user_id, report_id, penalty_type, reason, duration_days, issued_by, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [offendingUserId, reportId, penaltyType, finalNotes.slice(0, 250), durationDays, req.user.id, expiresAt]
         );
-      } catch (e) {}
+
+        if (penaltyType === 'TEMPORARY_BAN' || penaltyType === 'PERMANENT_BAN') {
+          await pool.query("UPDATE stu_identity_db.users SET status = 'LOCKED' WHERE id = ?", [offendingUserId]);
+          await pool.query("UPDATE stu_listing_db.listings SET status = 'HIDDEN' WHERE seller_id = ? AND status = 'ACTIVE'", [offendingUserId]);
+        }
+
+        try {
+          await pool.query(
+            `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
+             VALUES (?, ?, ?, 'WARNING', '/profile')`,
+            [
+              offendingUserId,
+              penaltyType === 'WARNING' ? 'Cảnh cáo vi phạm từ Ban Kiểm Duyệt STU' : 'Tài khoản bị hạn chế do vi phạm quy chế STU',
+              finalNotes,
+            ]
+          );
+        } catch (e) {}
+      }
     }
 
     // Notify reporter
     try {
       await pool.query(
         `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
-         VALUES (?, 'Báo cáo vi phạm của bạn đã được xử lý', ?, 'SYSTEM', '/notifications')`,
-        [report.reporter_id, `Ban Kiểm Duyệt STU đã xử lý báo cáo #${reportId} (${status}). Ghi chú: ${finalNotes}`]
+         VALUES (?, 'Báo cáo vi phạm của bạn đã được cập nhật', ?, 'SYSTEM', '/notifications')`,
+        [report.reporter_id, `Ban Kiểm Duyệt STU đã cập nhật báo cáo #${reportId} (${status}). Ghi chú: ${finalNotes}`]
       );
     } catch (e) {}
 
-    const logAction = resolutionAction === 'FORWARDED_CTSV' ? 'FORWARD_CTSV' : `RESOLVE_REPORT_${dbAction}`;
+    const logAction = resolutionAction === 'FORWARDED_CTSV'
+      ? 'FORWARD_CTSV'
+      : status === 'INVESTIGATING'
+      ? 'INVESTIGATE_REPORT'
+      : `RESOLVE_REPORT_${dbAction}`;
     await recordModerationLog({
       moderatorId: req.user.id,
       actionType: logAction,
@@ -2292,10 +2610,10 @@ app.get('/api/v1/moderation/keywords', authenticateToken, requireRole('MODERATOR
 app.post('/api/v1/moderation/keywords', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
   try {
     const { keyword, category = 'PROHIBITED_ITEM', severity = 'FLAG_FOR_REVIEW', isActive = true } = req.body;
-    if (!keyword || !String(keyword).trim()) {
-      return failure(res, 'Từ khóa cấm không được để trống', 400);
+    const cleanKw = String(keyword || '').trim().toLowerCase();
+    if (!cleanKw || cleanKw.length < 2 || cleanKw.length > 100) {
+      return failure(res, 'Từ khóa cấm phải dài từ 2 đến 100 ký tự để tránh chặn nhầm tin đăng hợp lệ', 400);
     }
-    const cleanKw = String(keyword).trim().toLowerCase();
     const safeSeverity = severity === 'AUTO_REJECT' ? 'AUTO_REJECT' : 'FLAG_FOR_REVIEW';
 
     try {
@@ -2325,23 +2643,35 @@ app.post('/api/v1/moderation/keywords', authenticateToken, requireRole('MODERATO
 
 app.put('/api/v1/moderation/keywords/:id', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
   try {
-    const kwId = req.params.id;
+    const kwId = Number(req.params.id);
+    if (!Number.isInteger(kwId) || kwId <= 0) return failure(res, 'Mã từ khóa không hợp lệ', 400);
+
     const { keyword, category, severity, isActive } = req.body;
     const [existing] = await pool.query('SELECT * FROM stu_moderation_db.forbidden_keywords WHERE id = ?', [kwId]);
     if (existing.length === 0) return failure(res, 'Không tìm thấy từ khóa cần cập nhật', 404);
     const cur = existing[0];
 
     const nextKw = keyword !== undefined ? String(keyword).trim().toLowerCase() : cur.keyword;
+    if (!nextKw || nextKw.length < 2 || nextKw.length > 100) {
+      return failure(res, 'Từ khóa cấm phải dài từ 2 đến 100 ký tự', 400);
+    }
     const nextCat = category !== undefined ? category : cur.category;
     const nextSev = severity !== undefined ? (severity === 'AUTO_REJECT' ? 'AUTO_REJECT' : 'FLAG_FOR_REVIEW') : cur.severity;
     const nextAct = isActive !== undefined ? (isActive ? 1 : 0) : cur.is_active;
 
-    await pool.query(
-      `UPDATE stu_moderation_db.forbidden_keywords
-       SET keyword = ?, category = ?, severity = ?, is_active = ?
-       WHERE id = ?`,
-      [nextKw, nextCat, nextSev, nextAct, kwId]
-    );
+    try {
+      await pool.query(
+        `UPDATE stu_moderation_db.forbidden_keywords
+         SET keyword = ?, category = ?, severity = ?, is_active = ?
+         WHERE id = ?`,
+        [nextKw, nextCat, nextSev, nextAct, kwId]
+      );
+    } catch (dupErr) {
+      if (dupErr.code === 'ER_DUP_ENTRY') {
+        return failure(res, `Từ khóa "${nextKw}" đã tồn tại trong danh sách bộ lọc`, 409);
+      }
+      throw dupErr;
+    }
 
     await recordModerationLog({
       moderatorId: req.user.id,
@@ -2359,7 +2689,8 @@ app.put('/api/v1/moderation/keywords/:id', authenticateToken, requireRole('MODER
 
 app.delete('/api/v1/moderation/keywords/:id', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
   try {
-    const kwId = req.params.id;
+    const kwId = Number(req.params.id);
+    if (!Number.isInteger(kwId) || kwId <= 0) return failure(res, 'Mã từ khóa không hợp lệ', 400);
     const [existing] = await pool.query('SELECT keyword FROM stu_moderation_db.forbidden_keywords WHERE id = ?', [kwId]);
     if (existing.length === 0) return failure(res, 'Không tìm thấy từ khóa cần xóa', 404);
 
@@ -2549,27 +2880,40 @@ app.get(['/api/v1/moderation/listings', '/api/v1/admin/listings'], authenticateT
   }
 });
 
-// Update listing moderation status (Approve / Reject / Hide)
+// Update listing moderation status (Approve / Reject / Hide) with enum & rejection-reason guards
 app.patch(['/api/v1/moderation/listings/:id', '/api/v1/admin/listings/:id'], authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
   try {
     const { status, reason } = req.body;
-    const listingId = req.params.id;
+    const listingId = Number(req.params.id);
+    if (!Number.isInteger(listingId) || listingId <= 0) {
+      return failure(res, 'Mã tin đăng không hợp lệ', 400);
+    }
 
-    const [listingRows] = await pool.query('SELECT seller_id, title, price FROM stu_listing_db.listings WHERE id = ?', [listingId]);
+    const allowedModStatuses = ['ACTIVE', 'REJECTED', 'HIDDEN', 'PENDING_APPROVAL'];
+    if (!status || !allowedModStatuses.includes(status)) {
+      return failure(res, 'Trạng thái kiểm duyệt tin đăng không hợp lệ', 400);
+    }
+
+    const cleanReason = String(reason || '').trim();
+    if (status === 'REJECTED' && cleanReason.length < 5) {
+      return failure(res, 'Vui lòng nhập lý do từ chối tin đăng (tối thiểu 5 ký tự) để gửi phản hồi cho sinh viên', 400);
+    }
+
+    const [listingRows] = await pool.query('SELECT seller_id, title, price, status FROM stu_listing_db.listings WHERE id = ?', [listingId]);
     if (listingRows.length === 0) {
       return failure(res, 'Không tìm thấy tin đăng', 404);
     }
     const listing = listingRows[0];
 
-    await pool.query('UPDATE stu_listing_db.listings SET status = ? WHERE id = ?', [status, listingId]);
+    await pool.query('UPDATE stu_listing_db.listings SET status = ?, updated_at = NOW() WHERE id = ?', [status, listingId]);
 
     // Record audit log & moderation audit log
     const actionName = status === 'ACTIVE' ? 'APPROVE_LISTING' : (status === 'REJECTED' ? 'REJECT_LISTING' : 'UPDATE_LISTING_STATUS');
     const actionDesc = status === 'ACTIVE'
       ? `Phê duyệt hiển thị tin đăng #${listingId}: "${listing.title}" (${Number(listing.price).toLocaleString('vi-VN')} đ)`
       : status === 'REJECTED'
-      ? `Từ chối tin đăng #${listingId}: "${listing.title}"${reason ? ` - Lý do: ${reason}` : ''}`
-      : `Chuyển trạng thái tin đăng #${listingId} thành ${status}`;
+      ? `Từ chối tin đăng #${listingId}: "${listing.title}" - Lý do: ${cleanReason}`
+      : `Chuyển trạng thái tin đăng #${listingId} thành ${status}${cleanReason ? ` - Lý do: ${cleanReason}` : ''}`;
 
     await recordModerationLog({
       moderatorId: req.user.id,
@@ -2599,8 +2943,8 @@ app.patch(['/api/v1/moderation/listings/:id', '/api/v1/admin/listings/:id'], aut
       const notifBody = status === 'ACTIVE'
         ? `Tin đăng "${listing.title}" đã được Ban Kiểm Duyệt STU duyệt và đang hiển thị công khai trên sàn.`
         : status === 'REJECTED'
-        ? `Tin đăng "${listing.title}" đã bị từ chối kiểm duyệt.${reason ? ` Lý do: ${reason}` : ''}`
-        : `Tin đăng "${listing.title}" vừa được cập nhật sang trạng thái ${status}.`;
+        ? `Tin đăng "${listing.title}" đã bị từ chối kiểm duyệt. Lý do: ${cleanReason}`
+        : `Tin đăng "${listing.title}" vừa được cập nhật sang trạng thái ${status}.${cleanReason ? ` Lý do: ${cleanReason}` : ''}`;
 
       await pool.query(
         'INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url) VALUES (?, ?, ?, ?, ?)',
@@ -2667,11 +3011,59 @@ app.get('/api/v1/admin/users', authenticateToken, requireRole('ADMIN'), async (r
   }
 });
 
-// Update user status or role (Lock/Unlock account, promote)
+// Update user status or role (Lock/Unlock account, promote) with self-lockout & last-admin guards
 app.patch('/api/v1/admin/users/:id/status', authenticateToken, requireRole('ADMIN'), async (req, res) => {
   try {
     const { status, role } = req.body;
-    const targetUserId = req.params.id;
+    const targetUserId = Number(req.params.id);
+    if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+      return failure(res, 'Mã tài khoản người dùng không hợp lệ', 400);
+    }
+    if (!status && !role) {
+      return failure(res, 'Vui lòng cung cấp trạng thái hoặc vai trò cần cập nhật', 400);
+    }
+
+    const allowedStatuses = ['ACTIVE', 'LOCKED', 'BANNED', 'SUSPENDED'];
+    const allowedRoles = ['STUDENT', 'MODERATOR', 'ADMIN'];
+    if (status && !allowedStatuses.includes(status)) {
+      return failure(res, 'Trạng thái tài khoản không hợp lệ (ACTIVE, LOCKED, BANNED, SUSPENDED)', 400);
+    }
+    if (role && !allowedRoles.includes(role)) {
+      return failure(res, 'Vai trò phân quyền không hợp lệ (STUDENT, MODERATOR, ADMIN)', 400);
+    }
+
+    const [targetRows] = await pool.query(
+      'SELECT id, full_name as fullName, email, role, status FROM stu_identity_db.users WHERE id = ?',
+      [targetUserId]
+    );
+    if (targetRows.length === 0) {
+      return failure(res, 'Không tìm thấy tài khoản người dùng trên hệ thống STU', 404);
+    }
+    const targetUser = targetRows[0];
+
+    // Guard 1: Prevent Admin self-lockout and self-demotion
+    if (targetUser.id === req.user.id) {
+      if (status && status !== 'ACTIVE') {
+        return failure(res, 'Bạn không thể tự khóa tài khoản Quản trị viên của chính mình!', 403);
+      }
+      if (role && role !== 'ADMIN') {
+        return failure(res, 'Bạn không thể tự hạ vai trò Quản trị viên của chính mình!', 403);
+      }
+    }
+
+    // Guard 2: Always retain at least 1 active ADMIN in the system
+    const losingAdminPower =
+      targetUser.role === 'ADMIN' &&
+      ((status && status !== 'ACTIVE') || (role && role !== 'ADMIN'));
+    if (losingAdminPower) {
+      const [otherAdmins] = await pool.query(
+        "SELECT COUNT(*) as cnt FROM stu_identity_db.users WHERE role = 'ADMIN' AND status = 'ACTIVE' AND id != ?",
+        [targetUserId]
+      );
+      if (Number(otherAdmins[0]?.cnt || 0) === 0) {
+        return failure(res, 'Hệ thống bắt buộc phải duy trì tối thiểu 01 Quản trị viên (ADMIN) đang hoạt động!', 400);
+      }
+    }
 
     if (status) {
       await pool.query('UPDATE stu_identity_db.users SET status = ? WHERE id = ?', [status, targetUserId]);
@@ -2696,7 +3088,7 @@ app.patch('/api/v1/admin/users/:id/status', authenticateToken, requireRole('ADMI
           action: 'LOCK_USER',
           targetType: 'USER',
           targetId: targetUserId,
-          details: `Khóa tài khoản người dùng #${targetUserId} và tự động ẩn toàn bộ tin đăng đang hoạt động.`
+          details: `Khóa tài khoản người dùng #${targetUserId} (${targetUser.fullName}) và tự động ẩn toàn bộ tin đăng đang hoạt động.`
         });
       } else if (status === 'ACTIVE') {
         // Restore listings when unlocked
@@ -2717,7 +3109,7 @@ app.patch('/api/v1/admin/users/:id/status', authenticateToken, requireRole('ADMI
           action: 'UNLOCK_USER',
           targetType: 'USER',
           targetId: targetUserId,
-          details: `Mở khóa tài khoản người dùng #${targetUserId} và khôi phục các tin đăng đã ẩn.`
+          details: `Mở khóa tài khoản người dùng #${targetUserId} (${targetUser.fullName}) và khôi phục các tin đăng đã ẩn.`
         });
       }
     }
@@ -2731,7 +3123,7 @@ app.patch('/api/v1/admin/users/:id/status', authenticateToken, requireRole('ADMI
         action: 'CHANGE_ROLE',
         targetType: 'USER',
         targetId: targetUserId,
-        details: `Cập nhật vai trò người dùng #${targetUserId} thành ${role}`
+        details: `Cập nhật vai trò người dùng #${targetUserId} (${targetUser.fullName}) từ ${targetUser.role} thành ${role}`
       });
     }
 
@@ -2739,7 +3131,7 @@ app.patch('/api/v1/admin/users/:id/status', authenticateToken, requireRole('ADMI
       ? 'Đã khóa tài khoản thành công! Toàn bộ tin đăng của người dùng đã bị ẩn và quyền truy cập bị đình chỉ.'
       : 'Cập nhật tài khoản người dùng thành công!';
 
-    return success(res, { id: targetUserId, status, role }, message);
+    return success(res, { id: targetUserId, status: status || targetUser.status, role: role || targetUser.role }, message);
   } catch (err) {
     return failure(res, err.message, 500);
   }
@@ -2767,51 +3159,89 @@ app.get('/api/v1/admin/categories', authenticateToken, requireRole('ADMIN'), asy
   }
 });
 
-// Create category
+// Create category (with duplicate slug & validation guards)
 app.post('/api/v1/admin/categories', authenticateToken, requireRole('ADMIN'), async (req, res) => {
   try {
     const { name, slug, sortOrder, isActive, iconUrl } = req.body;
-    if (!name || !name.trim()) return failure(res, 'Tên danh mục không được để trống');
-    const finalSlug = (slug && slug.trim()) || name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    const finalSort = parseInt(sortOrder) || 10;
+    const cleanName = String(name || '').trim();
+    if (!cleanName || cleanName.length < 2 || cleanName.length > 100) {
+      return failure(res, 'Tên danh mục phải dài từ 2 đến 100 ký tự', 400);
+    }
+    const finalSlug = (slug && String(slug).trim()) || cleanName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (!finalSlug || !/^[a-z0-9-]+$/.test(finalSlug)) {
+      return failure(res, 'Đường dẫn slug chỉ được chứa chữ thường không dấu, số và dấu gạch ngang (-)', 400);
+    }
+    const finalSort = sortOrder !== undefined && sortOrder !== '' ? Number(sortOrder) : 10;
+    if (!Number.isInteger(finalSort) || finalSort < 0 || finalSort > 9999) {
+      return failure(res, 'Thứ tự hiển thị phải là số nguyên không âm (0 - 9999)', 400);
+    }
     const finalActive = isActive !== undefined ? (isActive ? 1 : 0) : 1;
 
-    const [result] = await pool.query(
-      `INSERT INTO stu_listing_db.categories (name, slug, sort_order, is_active, icon_url)
-       VALUES (?, ?, ?, ?, ?)`,
-      [name.trim(), finalSlug, finalSort, finalActive, iconUrl || null]
-    );
+    try {
+      const [result] = await pool.query(
+        `INSERT INTO stu_listing_db.categories (name, slug, sort_order, is_active, icon_url)
+         VALUES (?, ?, ?, ?, ?)`,
+        [cleanName, finalSlug, finalSort, finalActive, iconUrl || null]
+      );
 
-    await recordAuditLog({
-      actorId: req.user.id,
-      actorName: req.user.fullName,
-      actorRole: req.user.role,
-      action: 'ADD_CATEGORY',
-      targetType: 'CATEGORY',
-      targetId: result.insertId,
-      details: `Thêm danh mục hàng hóa mới: "${name.trim()}" (slug: ${finalSlug})`
-    });
+      await recordAuditLog({
+        actorId: req.user.id,
+        actorName: req.user.fullName,
+        actorRole: req.user.role,
+        action: 'ADD_CATEGORY',
+        targetType: 'CATEGORY',
+        targetId: result.insertId,
+        details: `Thêm danh mục hàng hóa mới: "${cleanName}" (slug: ${finalSlug})`
+      });
 
-    return success(res, { id: result.insertId, name: name.trim(), slug: finalSlug, sortOrder: finalSort, isActive: finalActive }, 'Thêm danh mục mới thành công!');
+      return success(res, { id: result.insertId, name: cleanName, slug: finalSlug, sortOrder: finalSort, isActive: finalActive }, 'Thêm danh mục mới thành công!', 201);
+    } catch (dupErr) {
+      if (dupErr.code === 'ER_DUP_ENTRY') {
+        return failure(res, `Đường dẫn slug "${finalSlug}" đã tồn tại trên hệ thống, vui lòng chọn tên hoặc slug khác`, 409);
+      }
+      throw dupErr;
+    }
   } catch (err) {
     return failure(res, err.message, 500);
   }
 });
 
-// Update category
+// Update category (with existence, validation & duplicate slug guards)
 app.put('/api/v1/admin/categories/:id', authenticateToken, requireRole('ADMIN'), async (req, res) => {
   try {
-    const catId = req.params.id;
-    const { name, slug, sortOrder, isActive, iconUrl } = req.body;
-    if (!name || !name.trim()) return failure(res, 'Tên danh mục không được để trống');
-    const finalSlug = (slug && slug.trim()) || name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const catId = Number(req.params.id);
+    if (!Number.isInteger(catId) || catId <= 0) return failure(res, 'Mã danh mục không hợp lệ', 400);
 
-    await pool.query(
-      `UPDATE stu_listing_db.categories
-       SET name = ?, slug = ?, sort_order = ?, is_active = ?, icon_url = ?
-       WHERE id = ?`,
-      [name.trim(), finalSlug, parseInt(sortOrder) || 0, isActive ? 1 : 0, iconUrl || null, catId]
-    );
+    const [existing] = await pool.query('SELECT id, name FROM stu_listing_db.categories WHERE id = ?', [catId]);
+    if (existing.length === 0) return failure(res, 'Không tìm thấy danh mục cần cập nhật', 404);
+
+    const { name, slug, sortOrder, isActive, iconUrl } = req.body;
+    const cleanName = String(name || '').trim();
+    if (!cleanName || cleanName.length < 2 || cleanName.length > 100) {
+      return failure(res, 'Tên danh mục phải dài từ 2 đến 100 ký tự', 400);
+    }
+    const finalSlug = (slug && String(slug).trim()) || cleanName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (!finalSlug || !/^[a-z0-9-]+$/.test(finalSlug)) {
+      return failure(res, 'Đường dẫn slug chỉ được chứa chữ thường không dấu, số và dấu gạch ngang (-)', 400);
+    }
+    const finalSort = sortOrder !== undefined && sortOrder !== '' ? Number(sortOrder) : 0;
+    if (!Number.isInteger(finalSort) || finalSort < 0 || finalSort > 9999) {
+      return failure(res, 'Thứ tự hiển thị phải là số nguyên không âm (0 - 9999)', 400);
+    }
+
+    try {
+      await pool.query(
+        `UPDATE stu_listing_db.categories
+         SET name = ?, slug = ?, sort_order = ?, is_active = ?, icon_url = ?
+         WHERE id = ?`,
+        [cleanName, finalSlug, finalSort, isActive ? 1 : 0, iconUrl || null, catId]
+      );
+    } catch (dupErr) {
+      if (dupErr.code === 'ER_DUP_ENTRY') {
+        return failure(res, `Đường dẫn slug "${finalSlug}" đã được dùng bởi danh mục khác`, 409);
+      }
+      throw dupErr;
+    }
 
     await recordAuditLog({
       actorId: req.user.id,
@@ -2820,10 +3250,10 @@ app.put('/api/v1/admin/categories/:id', authenticateToken, requireRole('ADMIN'),
       action: 'UPDATE_CATEGORY',
       targetType: 'CATEGORY',
       targetId: catId,
-      details: `Cập nhật thông tin danh mục #${catId} thành "${name.trim()}"`
+      details: `Cập nhật thông tin danh mục #${catId} thành "${cleanName}" (slug: ${finalSlug})`
     });
 
-    return success(res, { id: catId, name: name.trim(), slug: finalSlug, sortOrder, isActive }, 'Cập nhật danh mục thành công!');
+    return success(res, { id: catId, name: cleanName, slug: finalSlug, sortOrder: finalSort, isActive: isActive ? 1 : 0 }, 'Cập nhật danh mục thành công!');
   } catch (err) {
     return failure(res, err.message, 500);
   }
@@ -2832,8 +3262,14 @@ app.put('/api/v1/admin/categories/:id', authenticateToken, requireRole('ADMIN'),
 // Toggle category active status
 app.patch('/api/v1/admin/categories/:id/status', authenticateToken, requireRole('ADMIN'), async (req, res) => {
   try {
-    const catId = req.params.id;
+    const catId = Number(req.params.id);
+    if (!Number.isInteger(catId) || catId <= 0) return failure(res, 'Mã danh mục không hợp lệ', 400);
     const { isActive } = req.body;
+    if (isActive === undefined) return failure(res, 'Thiếu trạng thái kích hoạt (isActive)', 400);
+
+    const [existing] = await pool.query('SELECT id, name FROM stu_listing_db.categories WHERE id = ?', [catId]);
+    if (existing.length === 0) return failure(res, 'Không tìm thấy danh mục', 404);
+
     await pool.query('UPDATE stu_listing_db.categories SET is_active = ? WHERE id = ?', [isActive ? 1 : 0, catId]);
 
     await recordAuditLog({
@@ -2843,7 +3279,7 @@ app.patch('/api/v1/admin/categories/:id/status', authenticateToken, requireRole(
       action: 'TOGGLE_CATEGORY_STATUS',
       targetType: 'CATEGORY',
       targetId: catId,
-      details: `${isActive ? 'Hiện' : 'Ẩn'} danh mục #${catId}`
+      details: `${isActive ? 'Hiển thị' : 'Ẩn'} danh mục #${catId} ("${existing[0].name}")`
     });
 
     return success(res, { id: catId, isActive: isActive ? 1 : 0 }, 'Cập nhật trạng thái danh mục thành công!');
@@ -2852,14 +3288,28 @@ app.patch('/api/v1/admin/categories/:id/status', authenticateToken, requireRole(
   }
 });
 
-// Delete category
+// Delete category (auto-hide with audit log if referenced by listings)
 app.delete('/api/v1/admin/categories/:id', authenticateToken, requireRole('ADMIN'), async (req, res) => {
   try {
-    const catId = req.params.id;
+    const catId = Number(req.params.id);
+    if (!Number.isInteger(catId) || catId <= 0) return failure(res, 'Mã danh mục không hợp lệ', 400);
+
+    const [existing] = await pool.query('SELECT id, name FROM stu_listing_db.categories WHERE id = ?', [catId]);
+    if (existing.length === 0) return failure(res, 'Không tìm thấy danh mục cần xóa', 404);
+
     const [listings] = await pool.query('SELECT count(*) as count FROM stu_listing_db.listings WHERE category_id = ?', [catId]);
     if (listings[0].count > 0) {
       await pool.query('UPDATE stu_listing_db.categories SET is_active = 0 WHERE id = ?', [catId]);
-      return success(res, { id: catId, isActive: 0 }, `Danh mục hiện có ${listings[0].count} tin đăng. Hệ thống đã tự động chuyển sang trạng thái ẨN để bảo toàn dữ liệu sinh viên.`);
+      await recordAuditLog({
+        actorId: req.user.id,
+        actorName: req.user.fullName,
+        actorRole: req.user.role,
+        action: 'TOGGLE_CATEGORY_STATUS',
+        targetType: 'CATEGORY',
+        targetId: catId,
+        details: `Tự động chuyển danh mục #${catId} ("${existing[0].name}") sang ẨN thay vì xóa cứng vì đang có ${listings[0].count} tin đăng tham chiếu.`
+      });
+      return success(res, { id: catId, isActive: 0, softHidden: true }, `Danh mục hiện có ${listings[0].count} tin đăng. Hệ thống đã tự động chuyển sang trạng thái ẨN để bảo toàn dữ liệu sinh viên.`);
     }
 
     await pool.query('DELETE FROM stu_listing_db.categories WHERE id = ?', [catId]);
@@ -2871,7 +3321,7 @@ app.delete('/api/v1/admin/categories/:id', authenticateToken, requireRole('ADMIN
       action: 'DELETE_CATEGORY',
       targetType: 'CATEGORY',
       targetId: catId,
-      details: `Xóa danh mục hàng hóa #${catId}`
+      details: `Xóa danh mục hàng hóa #${catId} ("${existing[0].name}")`
     });
 
     return success(res, { id: catId }, 'Đã xóa danh mục thành công!');
@@ -2901,45 +3351,86 @@ app.get('/api/v1/admin/billing/packages', authenticateToken, requireRole('ADMIN'
   }
 });
 
-// Create billing package
+// Create billing package (with code format, duplicate & numeric range guards)
 app.post('/api/v1/admin/billing/packages', authenticateToken, requireRole('ADMIN'), async (req, res) => {
   try {
-    const { packageCode, name, description, price, durationDays, isActive } = req.body;
-    if (!name || !packageCode) return failure(res, 'Mã gói và tên gói là bắt buộc');
+    const { packageCode, name, description, price, durationDays, isActive = true } = req.body;
+    const cleanCode = String(packageCode || '').trim().toUpperCase();
+    const cleanName = String(name || '').trim();
+    const numPrice = Number(price);
+    const numDays = Number(durationDays);
 
-    const [result] = await pool.query(
-      `INSERT INTO stu_billing_db.fee_packages (package_code, name, description, price, duration_days, is_active)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [packageCode.trim().toUpperCase(), name.trim(), description || '', price || 0, parseInt(durationDays) || 7, isActive ? 1 : 0]
-    );
+    if (!cleanCode || !/^[A-Z0-9_-]{3,40}$/.test(cleanCode)) {
+      return failure(res, 'Mã gói phí phải dài 3–40 ký tự, chỉ gồm chữ in hoa, số, gạch dưới (_) hoặc gạch ngang (-)', 400);
+    }
+    if (!cleanName || cleanName.length < 2 || cleanName.length > 100) {
+      return failure(res, 'Tên gói phí phải dài từ 2 đến 100 ký tự', 400);
+    }
+    if (!Number.isFinite(numPrice) || numPrice < 0 || numPrice > 50000000) {
+      return failure(res, 'Giá niêm yết phải là số không âm và không vượt quá 50.000.000 VNĐ', 400);
+    }
+    if (!Number.isInteger(numDays) || numDays < 1 || numDays > 365) {
+      return failure(res, 'Thời hạn hiệu lực của gói phải từ 1 đến 365 ngày', 400);
+    }
 
-    await recordAuditLog({
-      actorId: req.user.id,
-      actorName: req.user.fullName,
-      actorRole: req.user.role,
-      action: 'ADD_BILLING_PACKAGE',
-      targetType: 'BILLING',
-      targetId: result.insertId,
-      details: `Tạo gói phí niêm yết mới: "${name}" (${packageCode}) - ${price} VNĐ / ${durationDays} ngày`
-    });
+    try {
+      const [result] = await pool.query(
+        `INSERT INTO stu_billing_db.fee_packages (package_code, name, description, price, duration_days, is_active)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [cleanCode, cleanName, String(description || '').trim(), numPrice, numDays, isActive ? 1 : 0]
+      );
 
-    return success(res, { id: result.insertId }, 'Thêm gói phí niêm yết thành công!');
+      await recordAuditLog({
+        actorId: req.user.id,
+        actorName: req.user.fullName,
+        actorRole: req.user.role,
+        action: 'ADD_BILLING_PACKAGE',
+        targetType: 'BILLING',
+        targetId: result.insertId,
+        details: `Tạo gói phí niêm yết mới: "${cleanName}" (${cleanCode}) - ${numPrice.toLocaleString('vi-VN')} VNĐ / ${numDays} ngày`
+      });
+
+      return success(res, { id: result.insertId, packageCode: cleanCode, name: cleanName, price: numPrice, durationDays: numDays }, 'Thêm gói phí niêm yết thành công!', 201);
+    } catch (dupErr) {
+      if (dupErr.code === 'ER_DUP_ENTRY') {
+        return failure(res, `Mã gói phí "${cleanCode}" đã tồn tại trên hệ thống, vui lòng chọn mã khác`, 409);
+      }
+      throw dupErr;
+    }
   } catch (err) {
     return failure(res, err.message, 500);
   }
 });
 
-// Update billing package
+// Update billing package (with existence & numeric range guards)
 app.put('/api/v1/admin/billing/packages/:id', authenticateToken, requireRole('ADMIN'), async (req, res) => {
   try {
-    const pkgId = req.params.id;
+    const pkgId = Number(req.params.id);
+    if (!Number.isInteger(pkgId) || pkgId <= 0) return failure(res, 'Mã gói phí không hợp lệ', 400);
+
+    const [existing] = await pool.query('SELECT id, package_code FROM stu_billing_db.fee_packages WHERE id = ?', [pkgId]);
+    if (existing.length === 0) return failure(res, 'Không tìm thấy gói phí cần cập nhật', 404);
+
     const { name, description, price, durationDays, isActive } = req.body;
+    const cleanName = String(name || '').trim();
+    const numPrice = Number(price);
+    const numDays = Number(durationDays);
+
+    if (!cleanName || cleanName.length < 2 || cleanName.length > 100) {
+      return failure(res, 'Tên gói phí phải dài từ 2 đến 100 ký tự', 400);
+    }
+    if (!Number.isFinite(numPrice) || numPrice < 0 || numPrice > 50000000) {
+      return failure(res, 'Giá niêm yết phải là số không âm và không vượt quá 50.000.000 VNĐ', 400);
+    }
+    if (!Number.isInteger(numDays) || numDays < 1 || numDays > 365) {
+      return failure(res, 'Thời hạn hiệu lực của gói phải từ 1 đến 365 ngày', 400);
+    }
 
     await pool.query(
       `UPDATE stu_billing_db.fee_packages
        SET name = ?, description = ?, price = ?, duration_days = ?, is_active = ?
        WHERE id = ?`,
-      [name, description, price, parseInt(durationDays) || 7, isActive ? 1 : 0, pkgId]
+      [cleanName, String(description || '').trim(), numPrice, numDays, isActive ? 1 : 0, pkgId]
     );
 
     await recordAuditLog({
@@ -2949,10 +3440,51 @@ app.put('/api/v1/admin/billing/packages/:id', authenticateToken, requireRole('AD
       action: 'UPDATE_BILLING_PACKAGE',
       targetType: 'BILLING',
       targetId: pkgId,
-      details: `Cập nhật cấu hình gói phí #${pkgId} (${name}) - ${price} VNĐ`
+      details: `Cập nhật cấu hình gói phí #${pkgId} ("${cleanName}") - ${numPrice.toLocaleString('vi-VN')} VNĐ / ${numDays} ngày`
     });
 
-    return success(res, { id: pkgId }, 'Cập nhật gói phí thành công!');
+    return success(res, { id: pkgId, name: cleanName, price: numPrice, durationDays: numDays, isActive: isActive ? 1 : 0 }, 'Cập nhật gói phí thành công!');
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
+// Delete billing package (safe disable if referenced by invoices)
+app.delete('/api/v1/admin/billing/packages/:id', authenticateToken, requireRole('ADMIN'), async (req, res) => {
+  try {
+    const pkgId = Number(req.params.id);
+    if (!Number.isInteger(pkgId) || pkgId <= 0) return failure(res, 'Mã gói phí không hợp lệ', 400);
+
+    const [existing] = await pool.query('SELECT id, name, package_code FROM stu_billing_db.fee_packages WHERE id = ?', [pkgId]);
+    if (existing.length === 0) return failure(res, 'Không tìm thấy gói phí cần xóa', 404);
+
+    const [invCount] = await pool.query('SELECT COUNT(*) as cnt FROM stu_billing_db.invoices WHERE package_id = ?', [pkgId]);
+    if (Number(invCount[0]?.cnt || 0) > 0) {
+      await pool.query('UPDATE stu_billing_db.fee_packages SET is_active = 0 WHERE id = ?', [pkgId]);
+      await recordAuditLog({
+        actorId: req.user.id,
+        actorName: req.user.fullName,
+        actorRole: req.user.role,
+        action: 'UPDATE_BILLING_PACKAGE',
+        targetType: 'BILLING',
+        targetId: pkgId,
+        details: `Tạm dừng gói phí #${pkgId} ("${existing[0].name}") thay vì xóa cứng vì đã có ${invCount[0].cnt} hóa đơn thanh toán tham chiếu.`
+      });
+      return success(res, { id: pkgId, isActive: 0, softDisabled: true }, `Gói phí đã có ${invCount[0].cnt} hóa đơn phát sinh. Hệ thống đã chuyển sang trạng thái Tạm dừng để bảo toàn sổ kế toán.`);
+    }
+
+    await pool.query('DELETE FROM stu_billing_db.fee_packages WHERE id = ?', [pkgId]);
+    await recordAuditLog({
+      actorId: req.user.id,
+      actorName: req.user.fullName,
+      actorRole: req.user.role,
+      action: 'DELETE_BILLING_PACKAGE',
+      targetType: 'BILLING',
+      targetId: pkgId,
+      details: `Xóa gói phí #${pkgId} ("${existing[0].name}" - ${existing[0].package_code})`
+    });
+
+    return success(res, { id: pkgId }, 'Đã xóa gói phí thành công!');
   } catch (err) {
     return failure(res, err.message, 500);
   }
