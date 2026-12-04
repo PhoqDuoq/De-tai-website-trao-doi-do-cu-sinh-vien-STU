@@ -47,7 +47,51 @@ export function AdminAnalyticsPage() {
   }, []);
 
   const handleExportReport = () => {
-    toast.success('Hệ thống đã trích xuất báo cáo số liệu STU Marketplace sang định dạng Excel/PDF thành công!');
+    if (!data) {
+      toast.warning('Dữ liệu báo cáo đang tải, vui lòng đợi trong giây lát.');
+      return;
+    }
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['BAO CAO THONG KE HE THONG TRAO DOI DO CU SINH VIEN STU (180 CAO LO)'],
+      ['Thoi diem xuat bao cao', new Date().toLocaleString('vi-VN')],
+      [],
+      ['1. CHI SO TONG QUAN (KPI)', 'Gia tri'],
+      ['Tong nguoi dung', totalUsers],
+      ['Sinh vien', usersKpi.studentCount || 0],
+      ['Kiem duyet vien', usersKpi.modCount || 0],
+      ['Quan tri vien', usersKpi.adminCount || 0],
+      ['Tai khoan bi khoa', usersKpi.lockedCount || 0],
+      ['Ho so the SV da duyet', verifiedCount],
+      ['Ty le xac thuc the SV (%)', `${verifyRate}%`],
+      ['Tong so tin dang', totalListings],
+      ['Tin dang dang hien thi', activeListings],
+      ['Tin dang cho duyet', listingsKpi.pendingListings || 0],
+      ['Tin dang da ban', listingsKpi.soldListings || 0],
+      ['Tong so giao dich hen gap STU', transactionsKpi.totalTransactions || 0],
+      ['Giao dich hoan tat', transactionsKpi.completedTransactions || 0],
+      ['Doanh thu phi day tin (VND)', billingKpi.totalRevenue || 0],
+      ['So hoa don da thanh toan', billingKpi.paidInvoices || 0],
+      [],
+      ['2. PHAN BO TIN DANG THEO DANH MUC', 'So luong tin'],
+      ...categories.map((c) => [c.name, c.listingCount || 0]),
+      [],
+      ['3. DIA DIEM HEN GAP PHO BIEN TAI STU', 'So lan'],
+      ...locations.map((l) => [l.location, l.count || 0]),
+      [],
+      ['4. TOP SINH VIEN DANG TIN TICH CUC', 'MSSV', 'So tin dang'],
+      ...topSellers.map((s) => [s.fullName, s.studentCode || '', s.listingCount || 0]),
+    ];
+
+    const csv = '\uFEFF' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `BaoCao_STU_Marketplace_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success('Đã xuất file báo cáo CSV (tương thích Excel tiếng Việt) thành công!');
   };
 
   const kpis = data?.kpis || {};

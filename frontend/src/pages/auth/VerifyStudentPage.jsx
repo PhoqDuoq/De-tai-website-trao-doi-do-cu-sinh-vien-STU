@@ -18,7 +18,7 @@ import {
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { studentApi } from '@/api/studentApi';
-import { extractErrorMessage } from '@/api/client';
+import { extractErrorMessage, uploadImageFile, resolveAssetUrl } from '@/api/client';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/Card';
@@ -53,7 +53,27 @@ export function VerifyStudentPage() {
   const [verifications, setVerifications] = useState([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUploadingCard, setIsUploadingCard] = useState(false);
   const [serverError, setServerError] = useState('');
+
+  const handleCardFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingCard(true);
+    setServerError('');
+    try {
+      const url = await uploadImageFile(file, 'verifications');
+      setValue('evidenceReference', url, { shouldValidate: true });
+      toast.success('Đã tải ảnh thẻ sinh viên lên hệ thống STU thành công!');
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Không thể tải ảnh lên');
+      setServerError(msg);
+      toast.error(msg);
+    } finally {
+      setIsUploadingCard(false);
+      e.target.value = '';
+    }
+  };
 
   const {
     register,
@@ -129,7 +149,7 @@ export function VerifyStudentPage() {
     }
   };
 
-  const isAlreadyVerified = user?.verificationStatus === 'VERIFIED';
+  const isAlreadyVerified = user?.verificationStatus === 'VERIFIED' || user?.verificationStatus === 'APPROVED';
   const hasPending = verifications.some((v) => v.status === 'PENDING') || user?.verificationStatus === 'PENDING';
 
   return (
@@ -235,21 +255,33 @@ export function VerifyStudentPage() {
                     {...register('evidenceReference')}
                   />
 
-                  {/* Sample presets for student convenience */}
+                  {/* Upload real student card photo + sample link */}
                   {!isAlreadyVerified && (
-                    <div className="flex flex-wrap gap-2 pt-1 text-xs">
-                      <span className="text-slate-400">Ví dụ mẫu:</span>
+                    <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stu-lightBlue text-stu-blue font-semibold cursor-pointer hover:bg-blue-100 transition">
+                        <UploadCloud className="w-3.5 h-3.5" />
+                        <span>{isUploadingCard ? 'Đang tải ảnh lên...' : 'Tải ảnh thẻ SV từ thiết bị'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          onChange={handleCardFileUpload}
+                          disabled={isUploadingCard}
+                        />
+                      </label>
+                      <span className="text-slate-400">hoặc dùng link mẫu:</span>
                       <button
                         type="button"
                         onClick={() =>
                           setValue(
                             'evidenceReference',
-                            `https://stu.edu.vn/uploads/cards/student_${watch('studentCode') || 'DH52001234'}.jpg`
+                            'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=600',
+                            { shouldValidate: true }
                           )
                         }
                         className="text-stu-blue hover:underline font-medium"
                       >
-                        [Link thẻ SV STU]
+                        [Ảnh thẻ SV STU mẫu]
                       </button>
                     </div>
                   )}
@@ -257,8 +289,16 @@ export function VerifyStudentPage() {
 
                 {/* Evidence preview box */}
                 {selectedEvidence && (
-                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                    <p className="text-xs font-semibold text-slate-600 mb-1">Minh chứng đã nhập:</p>
+                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                    <p className="text-xs font-semibold text-slate-600">Minh chứng đã chọn:</p>
+                    {/^https?:\/\/|\/api\/v1\/uploads\//i.test(selectedEvidence) && (
+                      <img
+                        src={resolveAssetUrl(selectedEvidence)}
+                        alt="Xem trước thẻ sinh viên"
+                        className="max-h-40 rounded-lg border border-slate-200 object-cover"
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      />
+                    )}
                     <p className="text-xs font-mono text-slate-700 break-all">{selectedEvidence}</p>
                   </div>
                 )}

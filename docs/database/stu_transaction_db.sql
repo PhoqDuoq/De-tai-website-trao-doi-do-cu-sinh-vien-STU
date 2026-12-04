@@ -1,6 +1,7 @@
 CREATE DATABASE IF NOT EXISTS `stu_transaction_db` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE `stu_transaction_db`;
 
+SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
 DROP TABLE IF EXISTS `transaction_timeline`;
@@ -14,7 +15,14 @@ CREATE TABLE `transaction_timeline` (
   PRIMARY KEY (`id`),
   KEY `idx_timeline_trans` (`transaction_id`),
   CONSTRAINT `fk_timeline_transaction` FOREIGN KEY (`transaction_id`) REFERENCES `transactions` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `transaction_timeline` (`id`, `transaction_id`, `status`, `note`, `actor_id`, `created_at`) VALUES
+(1, 1, 'REQUESTED', 'Hà Thiên Phúc gửi đề nghị hẹn gặp tại Sảnh A - STU', 3, '2026-11-19 00:00:00'),
+(2, 1, 'ACCEPTED', 'Dương Hoài Phong đồng ý lịch hẹn gặp', 4, '2026-11-19 01:30:00'),
+(3, 1, 'COMPLETED', 'Hai bên đã gặp kiểm tra sách và hoàn tất trao đổi tại Sảnh A STU', 3, '2026-11-19 20:00:00'),
+(4, 2, 'REQUESTED', 'Hà Thiên Phúc gửi đề nghị hẹn gặp xem Kit Arduino tại Xưởng Điện - Điện tử STU', 3, '2026-11-23 20:15:00'),
+(5, 2, 'ACCEPTED', 'Dương Hoài Phong xác nhận lịch hẹn tại Xưởng thực hành STU', 4, '2026-11-23 21:00:00');
 
 DROP TABLE IF EXISTS `transactions`;
 CREATE TABLE `transactions` (
@@ -37,7 +45,7 @@ CREATE TABLE `transactions` (
   KEY `idx_trans_seller` (`seller_id`),
   KEY `idx_trans_listing` (`listing_id`),
   KEY `idx_trans_status` (`status`)
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `transactions` (`id`, `transaction_code`, `listing_id`, `buyer_id`, `seller_id`, `agreed_price`, `transaction_type`, `meeting_location`, `meeting_time`, `status`, `cancel_reason`, `created_at`, `updated_at`) VALUES
 (1, 'TX-STU-2026-001', 1, 3, 4, '35000.00', 'BUY_SELL', 'Sảnh A - Tòa nhà Trung tâm STU', '2026-11-20 02:30:00', 'COMPLETED', NULL, '2026-11-19 07:00:00', '2026-11-20 03:00:00'),

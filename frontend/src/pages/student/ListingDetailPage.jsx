@@ -17,7 +17,7 @@ import {
   AlertTriangle,
   X
 } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, resolveAssetUrl, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/hooks/useAuth';
 import { formatVND, formatDate } from '@/lib/utils';
@@ -49,7 +49,7 @@ export function ListingDetailPage() {
           const data = res.data.data;
           setListing(data);
           if (data.images && data.images.length > 0) {
-            setActiveImage(data.images[0].imageUrl);
+            setActiveImage(resolveAssetUrl(data.images[0].imageUrl));
           } else {
             setActiveImage(
               'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=800&auto=format&fit=crop&q=80'
@@ -94,7 +94,7 @@ export function ListingDetailPage() {
       toast.success('Báo cáo vi phạm đã được gửi đến Ban Kiểm Duyệt STU. Cảm ơn bạn!');
       setShowReportModal(false);
     } catch (err) {
-      toast.error('Lỗi khi gửi báo cáo: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Không thể gửi báo cáo vi phạm'));
     }
   };
 
@@ -174,17 +174,20 @@ export function ListingDetailPage() {
           {/* Thumbnails if available */}
           {listing.images && listing.images.length > 1 && (
             <div className="flex items-center gap-3 overflow-x-auto pb-2">
-              {listing.images.map((img) => (
-                <button
-                  key={img.id}
-                  onClick={() => setActiveImage(img.imageUrl)}
-                  className={`w-18 h-18 rounded-2xl overflow-hidden border-2 transition shrink-0 ${
-                    activeImage === img.imageUrl ? 'border-stu-blue shadow-xs' : 'border-slate-200'
-                  }`}
-                >
-                  <img src={img.imageUrl} alt="" className="w-full h-full object-cover" />
-                </button>
-              ))}
+              {listing.images.map((img) => {
+                const resolved = resolveAssetUrl(img.imageUrl);
+                return (
+                  <button
+                    key={img.id}
+                    onClick={() => setActiveImage(resolved)}
+                    className={`w-18 h-18 rounded-2xl overflow-hidden border-2 transition shrink-0 ${
+                      activeImage === resolved ? 'border-stu-blue shadow-xs' : 'border-slate-200'
+                    }`}
+                  >
+                    <img src={resolved} alt="" className="w-full h-full object-cover" />
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -200,7 +203,7 @@ export function ListingDetailPage() {
               <div className="pt-1.5 flex items-center justify-between border-t border-slate-200 text-slate-700">
                 <span className="flex items-center gap-1.5 text-[11px]">
                   <Clock className="w-3.5 h-3.5 text-stu-blue shrink-0" />
-                  <span><strong>Thời gian hẹn gặp:</strong> Vui lòng liên hệ qua chức năng chat</span>
+                  <span><strong>Thời gian hẹn gặp:</strong> {displayMeetupTime}</span>
                 </span>
                 <Link
                   to={`/messages?listingId=${listing.id}`}
@@ -316,28 +319,42 @@ export function ListingDetailPage() {
             </span>
 
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-stu-blue text-white font-black text-lg flex items-center justify-center shrink-0">
-                {(listing.sellerName || 'SV').slice(0, 2).toUpperCase()}
-              </div>
+              {listing.sellerAvatarUrl ? (
+                <img
+                  src={resolveAssetUrl(listing.sellerAvatarUrl)}
+                  alt={listing.sellerName}
+                  className="w-12 h-12 rounded-2xl object-cover border border-slate-200 shrink-0"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-2xl bg-stu-blue text-white font-black text-lg flex items-center justify-center shrink-0">
+                  {(listing.sellerName || 'SV').slice(0, 2).toUpperCase()}
+                </div>
+              )}
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <h3 className="font-bold text-slate-900 text-sm truncate">
-                    {listing.sellerName || 'Hà Thiên Phúc (SV STU)'}
+                    {listing.sellerName || 'Sinh viên STU'}
                   </h3>
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 </div>
-                <p className="text-xs text-slate-500">Khoa Công nghệ Thông tin - STU</p>
-                <div className="flex items-center gap-2 mt-1 text-[11px]">
+                <p className="text-xs text-slate-500 truncate">
+                  {listing.sellerFaculty || 'Trường ĐH Công nghệ Sài Gòn'}
+                  {listing.sellerStudentCode ? ` • ${listing.sellerStudentCode}` : ''}
+                </p>
+                <div className="flex items-center gap-2 mt-1 text-[11px] flex-wrap">
                   <span className="text-amber-500 font-bold flex items-center gap-0.5">
-                    <Star className="w-3.5 h-3.5 fill-amber-400" /> 4.9
+                    <Star className="w-3.5 h-3.5 fill-amber-400" />
+                    {listing.sellerStats?.avgRating ? `${listing.sellerStats.avgRating} (${listing.sellerStats.reviewCount} đánh giá)` : 'Chưa có đánh giá'}
                   </span>
                   <span className="text-slate-400">•</span>
-                  <span className="text-slate-500">Phản hồi chat 98%</span>
+                  <span className="text-slate-500">
+                    {listing.sellerStats?.activeListings ?? 0} tin đang bán
+                  </span>
                 </div>
               </div>
             </div>
 
-            <Link to="/seller-profile">
+            <Link to={`/seller-profile/${listing.seller_id}`}>
               <button className="w-full py-2 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 transition cursor-pointer">
                 Xem trang cá nhân người bán
               </button>

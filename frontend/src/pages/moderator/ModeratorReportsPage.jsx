@@ -2,16 +2,12 @@ import React, { useState, useEffect } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  XCircle,
-  ShieldAlert,
-  Search,
-  Filter,
   RefreshCw,
-  ExternalLink,
-  Clock,
-  Eye
+  ShieldAlert,
+  Ban,
+  Send,
 } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
@@ -26,11 +22,11 @@ export function ModeratorReportsPage() {
     setIsLoading(true);
     try {
       const res = await apiClient.get('/api/v1/moderation/reports');
-      if (res && res.data && res.data.data) {
+      if (res?.data?.data) {
         setReports(res.data.data);
       }
     } catch (err) {
-      console.warn('Could not fetch moderation reports:', err);
+      toast.error(extractErrorMessage(err, 'Không thể tải danh sách báo cáo vi phạm'));
     } finally {
       setIsLoading(false);
     }
@@ -41,36 +37,38 @@ export function ModeratorReportsPage() {
   }, []);
 
   const handleResolve = async (id, action) => {
+    const defaultPrompt =
+      action === 'CONTENT_REMOVED'
+        ? 'Nhập ghi chú gỡ bài đăng vi phạm:'
+        : action === 'USER_TEMPORARILY_BANNED'
+        ? 'Nhập lý do khóa tài khoản sinh viên vi phạm (7 ngày):'
+        : action === 'FORWARDED_CTSV'
+        ? 'Nhập nội dung chuyển hồ sơ lên Phòng Công tác Sinh viên STU:'
+        : action === 'WARNING_SENT'
+        ? 'Nhập nội dung nhắc nhở / cảnh cáo sinh viên:'
+        : 'Nhập lý do bác bỏ báo cáo:';
+
+    const notes = window.prompt(defaultPrompt);
+    if (notes === null) return;
+
     try {
       await apiClient.patch(`/api/v1/moderation/reports/${id}`, {
         status: action === 'DISMISSED' ? 'DISMISSED' : 'RESOLVED',
-        resolutionAction: action,
+        resolutionAction: action === 'DISMISSED' ? 'NO_ACTION' : action,
+        resolutionNotes: notes || undefined,
+        forwardToCtsv: action === 'FORWARDED_CTSV',
       });
-      toast.success(
-        action === 'CONTENT_REMOVED'
-          ? 'Đã xử lý: Gỡ bài đăng vi phạm khỏi hệ thống!'
-          : action === 'DISMISSED'
-          ? 'Đã bác bỏ báo cáo vi phạm.'
-          : 'Đã gửi cảnh cáo người dùng vi phạm.'
-      );
-      setReports((prev) =>
-        prev.map((r) =>
-          r.id === id ? { ...r, status: action === 'DISMISSED' ? 'DISMISSED' : 'RESOLVED' } : r
-        )
-      );
+      toast.success('Đã xử lý hồ sơ báo cáo vi phạm và ghi nhận nhật ký kiểm duyệt!');
+      await fetchReports();
     } catch (err) {
-      toast.error('Lỗi khi xử lý báo cáo: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi xử lý báo cáo vi phạm'));
     }
   };
 
-  const filteredReports = reports.filter((r) => {
-    if (filterStatus === 'ALL') return true;
-    return r.status === filterStatus;
-  });
+  const filteredReports = reports.filter((r) => (filterStatus === 'ALL' ? true : r.status === filterStatus));
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
@@ -78,19 +76,35 @@ export function ModeratorReportsPage() {
             <span>Xử Lý Báo Cáo Vi Phạm Từ Sinh Viên STU</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Tiếp nhận tố giác tin đăng sai lệch, gian lận, đồ dùng cấm và hành vi vi phạm quy chế trường.
+            Tiếp nhận tố giác tin đăng sai lệch, gian lận, hàng cấm và ban hành hình thức xử lý hoặc chuyển Phòng CTSV.
           </p>
         </div>
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={fetchReports}
-          isLoading={isLoading}
-          leftIcon={<RefreshCw className="w-4 h-4" />}
-        >
+        <Button variant="outline" size="sm" onClick={fetchReports} isLoading={isLoading} leftIcon={<RefreshCw className="w-4 h-4" />}>
           Làm mới danh sách
         </Button>
+      </div>
+
+      {/* Filter pills */}
+      <div className="flex items-center gap-2 flex-wrap">
+        {[
+          { id: 'ALL', label: `Tất cả (${reports.length})` },
+          { id: 'PENDING', label: `Chờ xử lý (${reports.filter((r) => r.status === 'PENDING').length})` },
+          { id: 'RESOLVED', label: `Đã giải quyết (${reports.filter((r) => r.status === 'RESOLVED').length})` },
+          { id: 'DISMISSED', label: `Đã bác bỏ (${reports.filter((r) => r.status === 'DISMISSED').length})` },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setFilterStatus(tab.id)}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              filterStatus === tab.id
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {/* Reports Table */}
@@ -103,23 +117,20 @@ export function ModeratorReportsPage() {
                 <th className="py-3.5 px-4">Mục tiêu vi phạm</th>
                 <th className="py-3.5 px-4">Lý do & Mô tả</th>
                 <th className="py-3.5 px-4">Thời gian</th>
-                <th className="py-3.5 px-4">Trạng thái</th>
+                <th className="py-3.5 px-4">Trạng thái & Kết quả</th>
                 <th className="py-3.5 px-4 text-right">Quyết định xử lý</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 <tr>
-                  <td colSpan="6" className="py-8 text-center text-slate-400">
-                    Đang tải danh sách báo cáo vi phạm...
-                  </td>
+                  <td colSpan="6" className="py-8 text-center text-slate-400">Đang tải danh sách báo cáo vi phạm...</td>
                 </tr>
               ) : filteredReports.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="py-12 text-center space-y-2">
                     <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
-                    <p className="text-sm font-bold text-slate-700">Không có báo cáo vi phạm nào tồn đọng</p>
-                    <p className="text-xs text-slate-400">Tất cả báo cáo từ sinh viên STU đã được xử lý xong.</p>
+                    <p className="text-sm font-bold text-slate-700">Không có báo cáo vi phạm nào ở mục này</p>
                   </td>
                 </tr>
               ) : (
@@ -132,19 +143,19 @@ export function ModeratorReportsPage() {
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">{r.listingTitle || `Tin đăng #${r.target_id}`}</div>
+                      <div className="font-bold text-slate-900">{r.listingTitle || r.targetUserName || `Đối tượng #${r.target_id}`}</div>
                       <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-mono">
-                        {r.target_type}
+                        {r.target_type} #{r.target_id}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 max-w-xs">
                       <span className="font-bold text-rose-600 block text-xs">{r.reason}</span>
-                      <p className="text-slate-600 text-xs mt-0.5 line-clamp-2">{r.details}</p>
+                      <p className="text-slate-600 text-xs mt-0.5 line-clamp-3">{r.details}</p>
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap text-slate-400 text-xs">
-                      {r.created_at ? formatDate(r.created_at) : 'Hôm nay'}
+                      {r.created_at ? formatDate(r.created_at) : 'Gần đây'}
                     </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap">
+                    <td className="py-3.5 px-4">
                       <span
                         className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
                           r.status === 'PENDING'
@@ -154,29 +165,48 @@ export function ModeratorReportsPage() {
                             : 'bg-slate-100 text-slate-600'
                         }`}
                       >
-                        {r.status === 'PENDING'
-                          ? 'Chờ xử lý'
-                          : r.status === 'RESOLVED'
-                          ? 'Đã giải quyết'
-                          : 'Bác bỏ'}
+                        {r.status === 'PENDING' ? 'Chờ xử lý' : r.status === 'RESOLVED' ? 'Đã giải quyết' : 'Bác bỏ'}
                       </span>
+                      {r.resolution_notes && (
+                        <p className="text-[11px] text-slate-500 mt-1 max-w-xs">{r.resolution_notes}</p>
+                      )}
                     </td>
-                    <td className="py-3.5 px-4 text-right space-x-2 whitespace-nowrap">
-                      {r.status === 'PENDING' && (
-                        <>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      {r.status === 'PENDING' ? (
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          <button
+                            onClick={() => handleResolve(r.id, 'WARNING_SENT')}
+                            className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-bold cursor-pointer"
+                          >
+                            Cảnh cáo
+                          </button>
                           <button
                             onClick={() => handleResolve(r.id, 'CONTENT_REMOVED')}
-                            className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
                           >
                             Gỡ bài
                           </button>
                           <button
+                            onClick={() => handleResolve(r.id, 'USER_TEMPORARILY_BANNED')}
+                            className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-black text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <Ban className="w-3 h-3" /> Khóa TK
+                          </button>
+                          <button
+                            onClick={() => handleResolve(r.id, 'FORWARDED_CTSV')}
+                            className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <Send className="w-3 h-3" /> Phòng CTSV
+                          </button>
+                          <button
                             onClick={() => handleResolve(r.id, 'DISMISSED')}
-                            className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold cursor-pointer"
                           >
                             Bác bỏ
                           </button>
-                        </>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400 font-mono">{r.resolution_action || '—'}</span>
                       )}
                     </td>
                   </tr>

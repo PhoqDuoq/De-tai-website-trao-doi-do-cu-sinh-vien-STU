@@ -1,6 +1,7 @@
 CREATE DATABASE IF NOT EXISTS `stu_interaction_db` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE `stu_interaction_db`;
 
+SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
 DROP TABLE IF EXISTS `comments`;
@@ -30,12 +31,13 @@ CREATE TABLE `conversations` (
   UNIQUE KEY `uk_conversation_participants` (`listing_id`,`buyer_id`,`seller_id`),
   KEY `idx_conversation_buyer` (`buyer_id`),
   KEY `idx_conversation_seller` (`seller_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `conversations` (`id`, `listing_id`, `buyer_id`, `seller_id`, `last_message_at`, `created_at`) VALUES
 (1, 1, 1, 3, '2026-11-23 13:49:15', '2026-11-22 08:07:36'),
 (3, 44, 1, 4, '2026-11-22 17:38:13', '2026-11-22 17:38:13'),
-(5, 36, 1, 4, '2026-11-22 17:38:36', '2026-11-22 17:38:36');
+(5, 36, 1, 4, '2026-11-22 17:38:36', '2026-11-22 17:38:36'),
+(7, 57, 3, 5, '2026-11-24 18:07:35', '2026-11-24 18:07:35');
 
 DROP TABLE IF EXISTS `favorites`;
 CREATE TABLE `favorites` (
@@ -80,12 +82,12 @@ CREATE TABLE `notifications` (
   `is_read` tinyint(1) DEFAULT '0',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=23 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=24 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `notifications` (`id`, `user_id`, `title`, `content`, `type`, `reference_id`, `link_url`, `is_read`, `created_at`) VALUES
-(1, 3, 'Đề nghị hẹn gặp giao dịch mới', 'Lê Thảo Vy (DH52201456) đã gửi đề nghị hẹn gặp giao dịch cho món đồ "Laptop Dell Latitude E5470" tại Sảnh A lúc 14:30.', 'TRANSACTION', NULL, '/transactions', 1, '2026-11-17 15:59:21'),
+(1, 3, 'Đề nghị hẹn gặp giao dịch mới', 'Lê Thảo Vy (DH52201456) đã gửi đề nghị hẹn gặp giao dịch cho món đồ \"Laptop Dell Latitude E5470\" tại Sảnh A lúc 14:30.', 'TRANSACTION', NULL, '/transactions', 1, '2026-11-17 15:59:21'),
 (2, 3, 'Xác thực thẻ sinh viên STU thành công', 'Hồ sơ xác minh thẻ SV MSSV DH52201642 của bạn đã được Ban Cố Vấn trường STU phê duyệt chính thức.', 'VERIFICATION', NULL, '/profile', 1, '2026-11-17 14:59:21'),
-(3, 3, 'Tin nhắn trao đổi mới từ bạn học', 'Trần Hoài Phong (DH52100889) đã gửi tin nhắn: "Còn đầy đủ mic rời với hộp luôn bạn ơi, mai 9h sáng mình có tiết ở khu C STU nè."', 'MESSAGE', NULL, '/messages', 1, '2026-11-17 12:59:21'),
+(3, 3, 'Tin nhắn trao đổi mới từ bạn học', 'Trần Hoài Phong (DH52100889) đã gửi tin nhắn: \"Còn đầy đủ mic rời với hộp luôn bạn ơi, mai 9h sáng mình có tiết ở khu C STU nè.\"', 'MESSAGE', NULL, '/messages', 1, '2026-11-17 12:59:21'),
 (4, 3, 'Kích hoạt gói Tin đăng nổi bật STU', 'Gói đẩy bài Trang chủ STU của bạn đã được kích hoạt thành công (thời hạn 7 ngày).', 'SYSTEM', NULL, '/my-listings', 1, '2026-11-16 15:59:21'),
 (5, 3, 'Nhắc nhở an toàn từ Ban Cố vấn STU', 'Để tránh rủi ro, sinh viên STU vui lòng chỉ hẹn gặp và kiểm tra đồ dùng trực tiếp trong khuôn viên trường (180 Cao Lỗ).', 'SYSTEM', NULL, '/transactions', 1, '2026-11-15 15:59:21'),
 (6, 5, 'Chào mừng gia nhập STU Marketplace!', 'Tài khoản sinh viên STU của bạn đã được khởi tạo thành công. Vui lòng xác minh thẻ sinh viên để bắt đầu trao đổi an toàn.', 'SYSTEM', NULL, '/verify-student', 0, '2026-11-18 03:14:48'),
@@ -98,13 +100,13 @@ INSERT INTO `notifications` (`id`, `user_id`, `title`, `content`, `type`, `refer
 (13, 5, 'Tài khoản đã được MỞ KHÓA', 'Quản trị viên đã kích hoạt lại tài khoản của bạn. Bạn có thể tiếp tục sử dụng đầy đủ chức năng của Sàn.', 'SYSTEM', NULL, '/', 0, '2026-11-18 03:34:07'),
 (14, 6, 'Tài khoản của bạn đã bị KHÓA', 'Quản trị viên đã khóa tài khoản của bạn do vi phạm quy chế STU. Toàn bộ tin đăng đã bị ẩn và quyền giao dịch bị đình chỉ.', 'SYSTEM', NULL, '/profile', 0, '2026-11-18 03:37:44'),
 (15, 7, 'Chào mừng gia nhập STU Marketplace!', 'Tài khoản sinh viên STU của bạn đã được khởi tạo thành công. Vui lòng xác minh thẻ sinh viên để bắt đầu trao đổi an toàn.', 'SYSTEM', NULL, '/verify-student', 0, '2026-11-18 04:03:10'),
-(16, 1, '⚠️ Cảnh báo tin giá cao bất thường cần duyệt', 'Sinh viên Hà Thiên Phúc (Người mua STU) vừa đăng tin #46 "Laptop Gaming ASUS ROG Strix G15 SV STU" (12.500.000 đ) đang chờ kiểm duyệt.', 'SYSTEM', NULL, NULL, 1, '2026-11-22 07:50:58'),
-(17, 3, 'Tin đăng của bạn đã được duyệt!', 'Tin đăng "Laptop Gaming ASUS ROG Strix G15 SV STU" đã được Quản trị viên duyệt và đang hiển thị công khai trên sàn STU.', 'SYSTEM', NULL, NULL, 0, '2026-11-22 07:53:43'),
-(18, 4, 'Tin đăng của bạn đã được duyệt!', 'Tin đăng "Đồ án chuyên ngành" đã được Quản trị viên duyệt và đang hiển thị công khai trên sàn STU.', 'SYSTEM', NULL, NULL, 0, '2026-11-22 07:56:09'),
-(19, 4, 'Tin đăng của bạn đã được duyệt!', 'Tin đăng "Đồ án chuyên ngành" đã được Quản trị viên duyệt và đang hiển thị công khai trên sàn STU.', 'SYSTEM', NULL, NULL, 0, '2026-11-22 07:56:12'),
-(20, 3, 'Tin đăng bị từ chối kiểm duyệt', 'Tin đăng "Laptop Gaming ASUS ROG Strix G15 SV STU" đã bị từ chối kiểm duyệt. Lý do: Sản phẩm thuộc danh mục hàng cấm / không phù hợp quy chế trường STU', 'WARNING', NULL, NULL, 0, '2026-11-22 07:56:19'),
+(16, 1, '⚠️ Cảnh báo tin giá cao bất thường cần duyệt', 'Sinh viên Hà Thiên Phúc (Người mua STU) vừa đăng tin #46 \"Laptop Gaming ASUS ROG Strix G15 SV STU\" (12.500.000 đ) đang chờ kiểm duyệt.', 'SYSTEM', NULL, NULL, 1, '2026-11-22 07:50:58'),
+(17, 3, 'Tin đăng của bạn đã được duyệt!', 'Tin đăng \"Laptop Gaming ASUS ROG Strix G15 SV STU\" đã được Quản trị viên duyệt và đang hiển thị công khai trên sàn STU.', 'SYSTEM', NULL, NULL, 0, '2026-11-22 07:53:43'),
+(18, 4, 'Tin đăng của bạn đã được duyệt!', 'Tin đăng \"Đồ án chuyên ngành\" đã được Quản trị viên duyệt và đang hiển thị công khai trên sàn STU.', 'SYSTEM', NULL, NULL, 0, '2026-11-22 07:56:09'),
+(19, 4, 'Tin đăng của bạn đã được duyệt!', 'Tin đăng \"Đồ án chuyên ngành\" đã được Quản trị viên duyệt và đang hiển thị công khai trên sàn STU.', 'SYSTEM', NULL, NULL, 0, '2026-11-22 07:56:12'),
+(20, 3, 'Tin đăng bị từ chối kiểm duyệt', 'Tin đăng \"Laptop Gaming ASUS ROG Strix G15 SV STU\" đã bị từ chối kiểm duyệt. Lý do: Sản phẩm thuộc danh mục hàng cấm / không phù hợp quy chế trường STU', 'WARNING', NULL, NULL, 0, '2026-11-22 07:56:19'),
 (21, 8, 'Chào mừng gia nhập STU Marketplace!', 'Tài khoản sinh viên STU của bạn đã được khởi tạo thành công. Vui lòng xác minh thẻ sinh viên để bắt đầu trao đổi an toàn.', 'SYSTEM', NULL, '/verify-student', 0, '2026-11-22 08:02:34'),
-(22, 1, 'Tin nhắn trao đổi mới từ bạn học', 'Hà Thiên Phúc (Người mua STU) đã gửi tin nhắn: "Hello"', 'MESSAGE', NULL, '/messages', 0, '2026-11-23 13:49:15');
+(22, 1, 'Tin nhắn trao đổi mới từ bạn học', 'Hà Thiên Phúc (Người mua STU) đã gửi tin nhắn: \"Hello\"', 'MESSAGE', NULL, '/messages', 0, '2026-11-23 13:49:15');
 
 DROP TABLE IF EXISTS `reviews`;
 CREATE TABLE `reviews` (
