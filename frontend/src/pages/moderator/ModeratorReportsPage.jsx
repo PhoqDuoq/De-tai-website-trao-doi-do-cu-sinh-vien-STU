@@ -16,6 +16,7 @@ export function ModeratorReportsPage() {
   const { toast } = useToast();
   const [reports, setReports] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [processingId, setProcessingId] = useState(null);
   const [filterStatus, setFilterStatus] = useState('ALL');
 
   const fetchReports = async () => {
@@ -37,13 +38,15 @@ export function ModeratorReportsPage() {
   }, []);
 
   const handleResolve = async (id, action) => {
+    if (processingId) return;
+
     const defaultPrompt =
       action === 'CONTENT_REMOVED'
-        ? 'Nhập ghi chú gỡ bài đăng vi phạm:'
+        ? 'Nhập ghi chú gỡ bài đăng vi phạm (tối thiểu 5 ký tự):'
         : action === 'USER_TEMPORARILY_BANNED'
-        ? 'Nhập lý do khóa tài khoản sinh viên vi phạm (7 ngày):'
+        ? 'Nhập lý do khóa tài khoản sinh viên vi phạm 7 ngày (tối thiểu 5 ký tự):'
         : action === 'FORWARDED_CTSV'
-        ? 'Nhập nội dung chuyển hồ sơ lên Phòng Công tác Sinh viên STU:'
+        ? 'Nhập nội dung chuyển hồ sơ lên Phòng Công tác Sinh viên STU (tối thiểu 5 ký tự):'
         : action === 'WARNING_SENT'
         ? 'Nhập nội dung nhắc nhở / cảnh cáo sinh viên:'
         : 'Nhập lý do bác bỏ báo cáo:';
@@ -51,17 +54,27 @@ export function ModeratorReportsPage() {
     const notes = window.prompt(defaultPrompt);
     if (notes === null) return;
 
+    const cleanNotes = notes.trim();
+    const isPunitive = ['CONTENT_REMOVED', 'USER_TEMPORARILY_BANNED', 'FORWARDED_CTSV'].includes(action);
+    if (isPunitive && cleanNotes.length < 5) {
+      toast.warning('Vui lòng nhập ghi chú / lý do kỷ luật chi tiết (tối thiểu 5 ký tự).');
+      return;
+    }
+
+    setProcessingId(id);
     try {
       await apiClient.patch(`/api/v1/moderation/reports/${id}`, {
         status: action === 'DISMISSED' ? 'DISMISSED' : 'RESOLVED',
         resolutionAction: action === 'DISMISSED' ? 'NO_ACTION' : action,
-        resolutionNotes: notes || undefined,
+        resolutionNotes: cleanNotes || undefined,
         forwardToCtsv: action === 'FORWARDED_CTSV',
       });
       toast.success('Đã xử lý hồ sơ báo cáo vi phạm và ghi nhận nhật ký kiểm duyệt!');
       await fetchReports();
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Lỗi khi xử lý báo cáo vi phạm'));
+    } finally {
+      setProcessingId(null);
     }
   };
 
@@ -172,35 +185,42 @@ export function ModeratorReportsPage() {
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      {r.status === 'PENDING' ? (
+                      {r.status === 'PENDING' || r.status === 'INVESTIGATING' ? (
                         <div className="flex flex-wrap justify-end gap-1.5">
                           <button
+                            disabled={processingId === r.id}
                             onClick={() => handleResolve(r.id, 'WARNING_SENT')}
-                            className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-bold cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 disabled:opacity-50 text-amber-700 border border-amber-200 text-xs font-bold cursor-pointer"
                           >
                             Cảnh cáo
                           </button>
                           <button
+                            disabled={processingId === r.id}
                             onClick={() => handleResolve(r.id, 'CONTENT_REMOVED')}
-                            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
                           >
                             Gỡ bài
                           </button>
+                          {r.targetUserRole !== 'ADMIN' && (
+                            <button
+                              disabled={processingId === r.id}
+                              onClick={() => handleResolve(r.id, 'USER_TEMPORARILY_BANNED')}
+                              className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-black disabled:opacity-50 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1"
+                            >
+                              <Ban className="w-3 h-3" /> Khóa TK
+                            </button>
+                          )}
                           <button
-                            onClick={() => handleResolve(r.id, 'USER_TEMPORARILY_BANNED')}
-                            className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-black text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1"
-                          >
-                            <Ban className="w-3 h-3" /> Khóa TK
-                          </button>
-                          <button
+                            disabled={processingId === r.id}
                             onClick={() => handleResolve(r.id, 'FORWARDED_CTSV')}
-                            className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold cursor-pointer inline-flex items-center gap-1"
+                            className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 disabled:opacity-50 text-indigo-700 border border-indigo-200 text-xs font-bold cursor-pointer inline-flex items-center gap-1"
                           >
                             <Send className="w-3 h-3" /> Phòng CTSV
                           </button>
                           <button
+                            disabled={processingId === r.id}
                             onClick={() => handleResolve(r.id, 'DISMISSED')}
-                            className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-slate-600 text-xs font-bold cursor-pointer"
                           >
                             Bác bỏ
                           </button>

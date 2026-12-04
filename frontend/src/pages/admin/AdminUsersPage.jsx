@@ -15,13 +15,15 @@ import {
   UserCheck,
   Building
 } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
+import { useAuth } from '@/hooks/useAuth';
 import { formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { RoleBadge, VerificationBadge } from '@/components/ui/Badge';
 
 export function AdminUsersPage() {
+  const { user: currentUser } = useAuth();
   const { toast } = useToast();
   const [users, setUsers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -36,7 +38,7 @@ export function AdminUsersPage() {
         setUsers(res.data.data);
       }
     } catch (err) {
-      console.warn('Could not fetch admin users:', err);
+      toast.error(extractErrorMessage(err, 'Không thể tải danh sách người dùng'));
     } finally {
       setIsLoading(false);
     }
@@ -46,31 +48,43 @@ export function AdminUsersPage() {
     fetchUsers();
   }, []);
 
-  const handleToggleStatus = async (userId, currentStatus) => {
-    const newStatus = currentStatus === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
+  const handleToggleStatus = async (targetUser) => {
+    if (Number(targetUser.id) === Number(currentUser?.id)) {
+      toast.warning('Bạn không thể tự khóa tài khoản Quản trị viên của chính mình!');
+      return;
+    }
+    const newStatus = targetUser.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
     const actionName = newStatus === 'LOCKED' ? 'khóa' : 'mở khóa';
-    if (!window.confirm(`Bạn có chắc chắn muốn ${actionName} tài khoản người dùng này không?`)) return;
+    if (!window.confirm(`Bạn có chắc chắn muốn ${actionName} tài khoản "${targetUser.fullName}" không?`)) return;
 
     try {
-      await apiClient.patch(`/api/v1/admin/users/${userId}/status`, { status: newStatus });
+      await apiClient.patch(`/api/v1/admin/users/${targetUser.id}/status`, { status: newStatus });
       toast.success(`Đã ${actionName} tài khoản thành công!`);
       setUsers((prev) =>
-        prev.map((u) => (u.id === userId ? { ...u, status: newStatus } : u))
+        prev.map((u) => (u.id === targetUser.id ? { ...u, status: newStatus } : u))
       );
     } catch (err) {
-      toast.error('Lỗi khi cập nhật trạng thái: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi cập nhật trạng thái tài khoản'));
     }
   };
 
-  const handleChangeRole = async (userId, newRole) => {
+  const handleChangeRole = async (targetUser, newRole) => {
+    if (newRole === targetUser.role) return;
+    if (Number(targetUser.id) === Number(currentUser?.id) && newRole !== 'ADMIN') {
+      toast.warning('Bạn không thể tự hạ vai trò Quản trị viên của chính mình!');
+      return;
+    }
+    if (!window.confirm(`Xác nhận đổi vai trò của "${targetUser.fullName}" từ ${targetUser.role} sang ${newRole}?`)) {
+      return;
+    }
     try {
-      await apiClient.patch(`/api/v1/admin/users/${userId}/status`, { role: newRole });
+      await apiClient.patch(`/api/v1/admin/users/${targetUser.id}/status`, { role: newRole });
       toast.success(`Đã cập nhật vai trò người dùng thành ${newRole}!`);
       setUsers((prev) =>
-        prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u))
+        prev.map((u) => (u.id === targetUser.id ? { ...u, role: newRole } : u))
       );
     } catch (err) {
-      toast.error('Lỗi khi đổi quyền: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi đổi vai trò người dùng'));
     }
   };
 
@@ -161,16 +175,25 @@ export function AdminUsersPage() {
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((u) => (
+                filteredUsers.map((u) => {
+                  const isSelf = Number(u.id) === Number(currentUser?.id);
+                  return (
                   <tr key={u.id} className="hover:bg-slate-50/80 transition">
                     <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">{u.fullName}</div>
+                      <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <span>{u.fullName}</span>
+                        {isSelf && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">
+                            Bạn
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] font-mono text-slate-500 mt-0.5">
                         MSSV: {u.studentId || 'Cán bộ trường'}
                       </div>
                     </td>
                     <td className="py-3.5 px-4 text-slate-600 font-mono text-xs">{u.email}</td>
-                    <td className="py-3.5 px-4 text-slate-600">{u.phone || '0903 456 789'}</td>
+                    <td className="py-3.5 px-4 text-slate-600">{u.phone || 'Chưa cập nhật'}</td>
                     <td className="py-3.5 px-4">
                       <RoleBadge role={u.role} />
                     </td>
@@ -196,41 +219,48 @@ export function AdminUsersPage() {
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right space-x-2 whitespace-nowrap">
-                      {/* Role selection dropdown */}
-                      <select
-                        value={u.role}
-                        onChange={(e) => handleChangeRole(u.id, e.target.value)}
-                        className="px-2 py-1 rounded-lg border border-slate-200 text-xs font-bold bg-white text-slate-700"
-                      >
-                        <option value="STUDENT">STUDENT</option>
-                        <option value="MODERATOR">MODERATOR</option>
-                        <option value="ADMIN">ADMIN</option>
-                      </select>
+                      {isSelf ? (
+                        <span className="text-[11px] font-semibold text-slate-400 italic">
+                          Đang đăng nhập (Bảo vệ tự khóa)
+                        </span>
+                      ) : (
+                        <>
+                          <select
+                            value={u.role}
+                            onChange={(e) => handleChangeRole(u, e.target.value)}
+                            className="px-2 py-1 rounded-lg border border-slate-200 text-xs font-bold bg-white text-slate-700"
+                          >
+                            <option value="STUDENT">STUDENT</option>
+                            <option value="MODERATOR">MODERATOR</option>
+                            <option value="ADMIN">ADMIN</option>
+                          </select>
 
-                      {/* Lock / Unlock button */}
-                      <button
-                        onClick={() => handleToggleStatus(u.id, u.status)}
-                        className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer inline-flex items-center gap-1 ${
-                          u.status === 'ACTIVE'
-                            ? 'bg-rose-50 text-rose-600 hover:bg-rose-100'
-                            : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                        }`}
-                      >
-                        {u.status === 'ACTIVE' ? (
-                          <>
-                            <Lock className="w-3 h-3" />
-                            <span>Khóa</span>
-                          </>
-                        ) : (
-                          <>
-                            <Unlock className="w-3 h-3" />
-                            <span>Mở khóa</span>
-                          </>
-                        )}
-                      </button>
+                          <button
+                            onClick={() => handleToggleStatus(u)}
+                            className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer inline-flex items-center gap-1 ${
+                              u.status === 'ACTIVE'
+                                ? 'bg-rose-50 text-rose-600 hover:bg-rose-100'
+                                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                            }`}
+                          >
+                            {u.status === 'ACTIVE' ? (
+                              <>
+                                <Lock className="w-3 h-3" />
+                                <span>Khóa</span>
+                              </>
+                            ) : (
+                              <>
+                                <Unlock className="w-3 h-3" />
+                                <span>Mở khóa</span>
+                              </>
+                            )}
+                          </button>
+                        </>
+                      )}
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

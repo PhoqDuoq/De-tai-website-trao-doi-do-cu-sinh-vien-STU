@@ -163,9 +163,10 @@ export function CreateListingPage() {
     else if (val === 'USED') setValue('conditionPercent', 80);
   };
 
-  // Image Upload handler (supports multi-image preview)
+  // Image Upload handler (validates MIME type, <=5MB & max 5 images)
   const handleImageUpload = (e) => {
     const files = Array.from(e.target.files || []);
+    e.target.value = '';
     if (!files.length) return;
 
     if (images.length + files.length > 5) {
@@ -173,7 +174,23 @@ export function CreateListingPage() {
       return;
     }
 
-    const newImages = files.map((file, idx) => ({
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
+    const validFiles = [];
+    for (const file of files) {
+      if (!allowedTypes.includes((file.type || '').toLowerCase())) {
+        toast.error(`Tệp "${file.name}" không đúng định dạng ảnh! Chỉ chấp nhận JPG, PNG, WEBP hoặc GIF.`);
+        continue;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error(`Ảnh "${file.name}" vượt quá giới hạn 5MB. Vui lòng chọn ảnh nhẹ hơn.`);
+        continue;
+      }
+      validFiles.push(file);
+    }
+
+    if (!validFiles.length) return;
+
+    const newImages = validFiles.map((file, idx) => ({
       id: `${Date.now()}-${idx}`,
       file,
       previewUrl: URL.createObjectURL(file),
@@ -217,16 +234,16 @@ export function CreateListingPage() {
     const percentVal = Number(vals.conditionPercent) || 95;
     const priceVal = activeTab === 'GIVEAWAY' || activeTab === 'EXCHANGE' ? 0 : Number(vals.price);
 
-    if (!titleVal || titleVal.length < 5) {
-      toast.error('Tiêu đề tin đăng không được để trống và phải dài tối thiểu 5 ký tự.');
+    if (!titleVal || titleVal.length < 5 || titleVal.length > 200) {
+      toast.error('Tiêu đề tin đăng phải dài từ 5 đến 200 ký tự.');
       return;
     }
     if (!descVal || descVal.length < 10) {
       toast.error('Mô tả chi tiết đồ dùng phải dài tối thiểu 10 ký tự để sinh viên dễ kiểm tra.');
       return;
     }
-    if (Number.isNaN(priceVal) || priceVal < 0) {
-      toast.error('Giá bán không hợp lệ (không được là số âm).');
+    if (Number.isNaN(priceVal) || priceVal < 0 || priceVal > 500000000) {
+      toast.error('Giá bán không hợp lệ (phải từ 0 đến 500.000.000 VNĐ).');
       return;
     }
     if (activeTab === 'SELL' && priceVal <= 0) {
@@ -271,6 +288,7 @@ export function CreateListingPage() {
       }
 
       const payload = {
+        postType: activeTab,
         categoryId: catId,
         title: titleVal,
         description: `${descVal}\n\n[Địa điểm hẹn gặp tại STU: ${locVal} • Khung giờ: ${timeVal}]`,

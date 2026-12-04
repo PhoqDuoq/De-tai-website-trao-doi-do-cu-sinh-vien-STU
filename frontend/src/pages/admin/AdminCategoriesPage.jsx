@@ -15,7 +15,7 @@ import {
   X,
   AlertTriangle
 } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
@@ -49,7 +49,7 @@ export function AdminCategoriesPage() {
       }
     } catch (err) {
       console.warn('Could not fetch categories:', err);
-      toast.error('Lỗi khi tải danh mục: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi tải danh mục'));
     } finally {
       setIsLoading(false);
     }
@@ -104,24 +104,37 @@ export function AdminCategoriesPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.name.trim()) {
-      toast.error('Vui lòng nhập tên danh mục');
+    const cleanName = formData.name.trim();
+    const cleanSlug = formData.slug.trim();
+    const sortNum = Number(formData.sortOrder);
+
+    if (cleanName.length < 2 || cleanName.length > 100) {
+      toast.error('Tên danh mục phải dài từ 2 đến 100 ký tự.');
+      return;
+    }
+    if (!cleanSlug || !/^[a-z0-9-]+$/.test(cleanSlug)) {
+      toast.error('Slug chỉ được chứa chữ thường không dấu, số và dấu gạch ngang (-).');
+      return;
+    }
+    if (!Number.isInteger(sortNum) || sortNum < 0) {
+      toast.error('Thứ tự hiển thị phải là số nguyên không âm.');
       return;
     }
 
     setIsSubmitting(true);
     try {
+      const payload = { ...formData, name: cleanName, slug: cleanSlug, sortOrder: sortNum };
       if (editingCategory) {
-        await apiClient.put(`/api/v1/admin/categories/${editingCategory.id}`, formData);
-        toast.success(`Cập nhật danh mục "${formData.name}" thành công!`);
+        await apiClient.put(`/api/v1/admin/categories/${editingCategory.id}`, payload);
+        toast.success(`Cập nhật danh mục "${cleanName}" thành công!`);
       } else {
-        await apiClient.post('/api/v1/admin/categories', formData);
-        toast.success(`Thêm danh mục "${formData.name}" thành công!`);
+        await apiClient.post('/api/v1/admin/categories', payload);
+        toast.success(`Thêm danh mục "${cleanName}" thành công!`);
       }
       closeModal();
       await fetchCategories();
     } catch (err) {
-      toast.error('Lỗi khi lưu danh mục: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi lưu danh mục'));
     } finally {
       setIsSubmitting(false);
     }
@@ -136,7 +149,7 @@ export function AdminCategoriesPage() {
         prev.map((c) => (c.id === cat.id ? { ...c, isActive: nextStatus ? 1 : 0 } : c))
       );
     } catch (err) {
-      toast.error('Lỗi khi đổi trạng thái: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi đổi trạng thái danh mục'));
     }
   };
 
@@ -148,7 +161,7 @@ export function AdminCategoriesPage() {
       toast.success(res?.data?.message || `Đã xóa danh mục "${cat.name}"!`);
       await fetchCategories();
     } catch (err) {
-      toast.error('Lỗi khi xóa danh mục: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Lỗi khi xóa danh mục'));
     }
   };
 

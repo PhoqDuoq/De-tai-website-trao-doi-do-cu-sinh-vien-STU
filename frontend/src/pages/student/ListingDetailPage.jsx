@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/Button';
 export function ListingDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const { toast } = useToast();
 
   const [listing, setListing] = useState(null);
@@ -34,6 +34,7 @@ export function ListingDetailPage() {
   const [isFavorited, setIsFavorited] = useState(false);
   const [activeImage, setActiveImage] = useState('');
   const [showReportModal, setShowReportModal] = useState(false);
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
 
   const [reportForm, setReportForm] = useState({
     reason: 'SPAM',
@@ -82,19 +83,44 @@ export function ListingDetailPage() {
     }
   };
 
+  const handleOpenReportModal = () => {
+    if (!isAuthenticated) {
+      toast.warning('Vui lòng đăng nhập tài khoản sinh viên STU để gửi báo cáo vi phạm.');
+      navigate('/login', { state: { from: { pathname: `/listings/${id}` } } });
+      return;
+    }
+    if (user && listing && Number(listing.seller_id) === Number(user.id)) {
+      toast.warning('Bạn không thể tự báo cáo tin đăng của chính mình.');
+      return;
+    }
+    setShowReportModal(true);
+  };
+
   const handleReportSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingReport) return;
+
+    const cleanDetails = (reportForm.details || '').trim();
+    if (cleanDetails.length < 10) {
+      toast.error('Vui lòng mô tả chi tiết bằng chứng vi phạm (tối thiểu 10 ký tự).');
+      return;
+    }
+
+    setIsSubmittingReport(true);
     try {
       await apiClient.post('/api/v1/reports', {
         targetType: 'LISTING',
-        targetId: id,
+        targetId: Number(id),
         reason: reportForm.reason,
-        details: reportForm.details,
+        details: cleanDetails,
       });
       toast.success('Báo cáo vi phạm đã được gửi đến Ban Kiểm Duyệt STU. Cảm ơn bạn!');
+      setReportForm({ reason: 'SPAM', details: '' });
       setShowReportModal(false);
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Không thể gửi báo cáo vi phạm'));
+    } finally {
+      setIsSubmittingReport(false);
     }
   };
 
@@ -301,13 +327,15 @@ export function ListingDetailPage() {
                   <span>{isFavorited ? 'Đã lưu' : 'Lưu tin'}</span>
                 </button>
 
-                <button
-                  onClick={() => setShowReportModal(true)}
-                  className="py-2 px-3 rounded-xl border border-slate-200 hover:border-rose-200 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Flag className="w-3.5 h-3.5" />
-                  <span>Báo cáo tin</span>
-                </button>
+                {(!user || Number(listing.seller_id) !== Number(user.id)) && (
+                  <button
+                    onClick={handleOpenReportModal}
+                    className="py-2 px-3 rounded-xl border border-slate-200 hover:border-rose-200 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Flag className="w-3.5 h-3.5" />
+                    <span>Báo cáo tin</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -435,9 +463,10 @@ export function ListingDetailPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                  disabled={isSubmittingReport}
+                  className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
                 >
-                  Gửi báo cáo vi phạm
+                  {isSubmittingReport ? 'Đang gửi...' : 'Gửi báo cáo vi phạm'}
                 </button>
               </div>
             </form>
