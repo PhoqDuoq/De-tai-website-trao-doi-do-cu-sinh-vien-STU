@@ -230,7 +230,7 @@ export function LoginPage() {
               <button
                 type="button"
                 onClick={() =>
-                  handleQuickLogin('dh52201229@gmail.com', 'Stu@123456', '/my-listings')
+                  handleQuickLogin('dh52201228@student.stu.edu.vn', 'Stu@123456', '/my-listings')
                 }
                 className="p-2.5 rounded-xl border border-purple-200 bg-purple-50/60 hover:bg-purple-100 text-left transition cursor-pointer"
               >

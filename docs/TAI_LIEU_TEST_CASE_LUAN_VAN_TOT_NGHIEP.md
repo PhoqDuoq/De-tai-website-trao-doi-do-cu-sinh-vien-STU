@@ -4,9 +4,9 @@
 **Sinh viên thực hiện:**  
 - Dương Hoài Phong — MSSV: DH52200413 (Khoa Công nghệ Thông tin)  
 - Hà Thiên Phúc — MSSV: DH52201642 (Khoa Công nghệ Thông tin)  
-**Giảng viên hướng dẫn:** ThS. [Tên Giảng Viên Hướng Dẫn]  
-**Ngày cập nhật:** 23/11/2026  
-**Phiên bản tài liệu:** v2.0 (Bao quát 100% các trường hợp HỢP LỆ [ĐẠT] và NGOẠI LỆ / BẮT LỖI BIÊN [KHÔNG ĐẠT])
+**Giảng viên hướng dẫn:** ThS. Nguyễn Kiều Oanh  
+**Ngày cập nhật:** 04/12/2026  
+**Phiên bản tài liệu:** v3.0 (Đồng bộ 100% với Sơ đồ chức năng 6 nhánh & Mã nguồn thực tế — 60 Test Cases toàn diện)
 
 ---
 
@@ -18,12 +18,12 @@
    - 1.3. Phân loại ca kiểm thử: Hợp lệ (Positive) và Bắt lỗi / Ngoại lệ (Negative / Boundary)
    - 1.4. Quy ước mã định danh (Test Case ID Convention)
 2. [BẢNG TỔNG HỢP KẾT QUẢ KIỂM THỬ THEO PHÂN HỆ](#2-bảng-tổng-hợp-kết-quả-kiểm-thử-theo-phân-hệ)
-3. [CHI TIẾT CÁC BẢNG TEST CASES (58 TEST CASES TOÀN DIỆN)](#3-chi-tiết-các-bảng-test-cases)
-   - [PHÂN HỆ 1: QUẢN LÝ XÁC THỰC & TÀI KHOẢN SINH VIÊN STU (TC_AUTH: 12 TEST CASES)](#phân-hệ-1-quản-lý-xác-thực--tài-khoản-sinh-viên-stu-tc_auth)
-   - [PHÂN HỆ 2: QUẢN LÝ TIN ĐĂNG & ĐỒ DÙNG HỌC TẬP (TC_LIST: 12 TEST CASES)](#phân-hệ-2-quản-lý-tin-đăng--đồ-dùng-học-tập-tc_list)
+3. [CHI TIẾT CÁC BẢNG TEST CASES (60 TEST CASES TOÀN DIỆN)](#3-chi-tiết-các-bảng-test-cases)
+   - [PHÂN HỆ 1: QUẢN LÝ XÁC THỰC & TÀI KHOẢN SINH VIÊN STU (TC_AUTH: 13 TEST CASES)](#phân-hệ-1-quản-lý-xác-thực--tài-khoản-sinh-viên-stu-tc_auth)
+   - [PHÂN HỆ 2: QUẢN LÝ TIN ĐĂNG & ĐỒ DÙNG HỌC TẬP (TC_LIST: 13 TEST CASES)](#phân-hệ-2-quản-lý-tin-đăng--đồ-dùng-học-tập-tc_list)
    - [PHÂN HỆ 3: TƯƠNG TÁC, CHAT & THÔNG BÁO (TC_CHAT: 07 TEST CASES)](#phân-hệ-3-tương-tác-chat--thông-báo-tc_chat)
    - [PHÂN HỆ 4: ĐIỀU PHỐI GIAO DỊCH & HẸN GẶP AN TOÀN TẠI STU (TC_TRANS: 09 TEST CASES)](#phân-hệ-4-điều-phối-giao-dịch--hẹn-gặp-an-toàn-tại-stu-tc_trans)
-   - [PHÂN HỆ 5: ĐÁNH GIÁ ĐỐI TÁC & BÁO CÁO VI PHẠM (TC_MOD: 06 TEST CASES)](#phân-hệ-5-đánh-giá-đối-tác--báo-cáo-vi-phạm-tc_mod)
+   - [PHÂN HỆ 5: KIỂM DUYỆT GIAO DỊCH, TỪ KHÓA CẤM, BÁO CÁO & ĐÁNH GIÁ (TC_MOD: 08 TEST CASES)](#phân-hệ-5-đánh-giá-đối-tác--báo-cáo-vi-phạm-tc_mod)
    - [PHÂN HỆ 6: QUẢN TRỊ HỆ THỐNG & NHẬT KÝ KIỂM TOÁN (TC_ADMIN: 10 TEST CASES)](#phân-hệ-6-quản-trị-hệ-thống--nhật-ký-kiểm-toán-tc_admin)
 4. [KẾT LUẬN & ĐÁNH GIÁ ĐỘ SẴN SÀNG TRIỂN KHAI](#4-kết-luận--đánh-giá-độ-sẵn-sàng-triển-khai)
 
@@ -71,13 +71,13 @@ Mã Test Case được quy chuẩn theo cấu trúc: `TC_<MODULE>_<STT>`
 
 | STT | Phân hệ chức năng | Số lượng Test Cases | Số ca Hợp lệ [ĐẠT] | Số ca Bắt lỗi [NGOẠI LỆ] | Số ca Đạt chuẩn kiểm thử | Tỷ lệ Đạt | Đánh giá |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 1 | Quản lý Xác thực & Tài khoản SV (TC_AUTH) | 12 | 05 | 07 | 12 | 100% | **XUẤT SẮC** |
-| 2 | Quản lý Tin đăng & Đồ dùng STU (TC_LIST) | 12 | 07 | 05 | 12 | 100% | **XUẤT SẮC** |
+| 1 | Quản lý Xác thực & Tài khoản SV (TC_AUTH) | 13 | 06 | 07 | 13 | 100% | **XUẤT SẮC** |
+| 2 | Quản lý Tin đăng & Đồ dùng STU (TC_LIST) | 13 | 07 | 06 | 13 | 100% | **XUẤT SẮC** |
 | 3 | Tương tác, Chat & Thông báo (TC_CHAT) | 07 | 05 | 02 | 07 | 100% | **XUẤT SẮC** |
 | 4 | Điều phối Giao dịch & Hẹn gặp STU (TC_TRANS) | 09 | 06 | 03 | 09 | 100% | **XUẤT SẮC** |
-| 5 | Đánh giá đối tác & Báo cáo vi phạm (TC_MOD) | 06 | 03 | 03 | 06 | 100% | **XUẤT SẮC** |
+| 5 | Kiểm duyệt, Từ khóa cấm, Báo cáo & Đánh giá (TC_MOD) | 08 | 05 | 03 | 08 | 100% | **XUẤT SẮC** |
 | 6 | Quản trị hệ thống & Nhật ký kiểm toán (TC_ADMIN) | 10 | 07 | 03 | 10 | 100% | **XUẤT SẮC** |
-| **TỔNG CỘNG** | **Toàn bộ hệ thống STU Marketplace** | **58** | **33** | **25** | **58** | **100.0%** | **SẴN SÀNG BẢO VỆ** |
+| **TỔNG CỘNG** | **Toàn bộ hệ thống STU Marketplace** | **60** | **36** | **24** | **60** | **100.0%** | **SẴN SÀNG BẢO VỆ** |
 
 ---
 
@@ -219,7 +219,7 @@ Mã Test Case được quy chuẩn theo cấu trúc: `TC_<MODULE>_<STT>`
   2. Chọn tệp ảnh chụp thẻ sinh viên rõ nét.
   3. Nhấn **"Gửi yêu cầu xác thực"**.
 - **Kết quả mong đợi**:
-  + Tải ảnh lên thành công, lưu bản ghi vào `stu_identity_db.verifications` với trạng thái `PENDING`.
+  + Tải ảnh lên thành công, lưu bản ghi vào `stu_identity_db.user_verifications` với trạng thái `PENDING`.
   + Giao diện hiển thị: *"Hồ sơ đang chờ Quản trị viên đối soát thẻ SV"*.
 - **Kết quả thực tế**: Ảnh được lưu trữ đúng quy chuẩn, trạng thái chuyển `PENDING`.
 - **Trạng thái kiểm thử**: **PASS**
@@ -259,6 +259,19 @@ Mã Test Case được quy chuẩn theo cấu trúc: `TC_<MODULE>_<STT>`
   + Tự động điều hướng về trang chủ hoặc trang thông báo từ chối truy cập (HTTP 403).
 - **Kết quả thực tế**: Sinh viên không thể xem hay tải bất kỳ dữ liệu quản trị viên nào.
 - **Trạng thái kiểm thử**: **PASS (Bắt lỗi chuẩn)**
+
+---
+
+#### TC_AUTH_13: [HỢP LỆ - ĐẠT] Khôi phục mật khẩu 2 bước bằng mã xác thực thời hạn 15 phút
+- **Mục tiêu**: Kiểm tra luồng Quên mật khẩu & Đặt lại mật khẩu an toàn qua bảng `stu_identity_db.password_reset_tokens`.
+- **Dữ liệu đầu vào**: Email STU hợp lệ `dh52201228@student.stu.edu.vn`, mã xác thực 6 ký tự hệ thống sinh ra và mật khẩu mới `StuNew@2026`.
+- **Các bước thực hiện**:
+  1. Truy cập `/forgot-password`, nhập email STU và gửi yêu cầu (`POST /api/v1/auth/forgot-password`).
+  2. Nhận mã khôi phục có hiệu lực 15 phút, nhập mã kèm mật khẩu mới và xác nhận (`POST /api/v1/auth/reset-password`).
+  3. Đăng nhập lại với mật khẩu mới.
+- **Kết quả mong đợi**: Backend băm mật khẩu mới bằng BCrypt, đánh dấu token `used = 1` (không tái sử dụng được) và cho phép đăng nhập thành công.
+- **Kết quả thực tế**: Đã kiểm chứng sinh mã token hợp lệ và đặt lại mật khẩu thành công.
+- **Trạng thái kiểm thử**: **PASS**
 
 ---
 
@@ -415,6 +428,20 @@ Mã Test Case được quy chuẩn theo cấu trúc: `TC_<MODULE>_<STT>`
   2. Gửi request PUT `/api/v1/listings/10` (bài đăng thuộc quyền của sinh viên B) qua Postman.
 - **Kết quả mong đợi**: Server trả mã HTTP 403 Forbidden: *"Bạn không có quyền chỉnh sửa bài đăng này"*.
 - **Kết quả thực tế**: Backend kiểm tra `seller_id === req.user.id`, ngăn chặn chỉnh sửa trái phép.
+- **Trạng thái kiểm thử**: **PASS (Bắt lỗi chuẩn)**
+
+---
+
+#### TC_LIST_13: [BẮT LỖI - KIỂM DUYỆT TỰ ĐỘNG] Bộ lọc từ khóa cấm tự động chặn tin vi phạm quy chế STU (`AUTO_REJECT`) & lọc nâng cao theo giá/độ mới
+- **Mục tiêu**: Kiểm tra bộ lọc `stu_moderation_db.forbidden_keywords` tự động chặn bài đăng chứa hàng cấm/gian lận học thuật, đồng thời xác minh bộ lọc nâng cao theo khoảng giá và độ mới.
+- **Dữ liệu đầu vào**: Tiêu đề tin chứa từ khóa cấm `"Nhận thi hộ môn Toán cao cấp STU"` (mức độ `AUTO_REJECT`); và truy vấn lọc `minPrice=10000&maxPrice=200000&condition=LIKE_NEW&sortBy=price_asc`.
+- **Các bước thực hiện**:
+  1. Gửi `POST /api/v1/listings` với tiêu đề chứa `"thi hộ"`.
+  2. Thực hiện lọc nâng cao trên Trang chủ với mức giá `10.000 - 200.000 đ` và độ mới `LIKE_NEW`.
+- **Kết quả mong đợi**:
+  + Bài chứa `"thi hộ"` bị chặn tức thì với HTTP 400 và ghi log vào `stu_moderation_db.moderation_audit_logs`.
+  + Bộ lọc giá & độ mới trả đúng danh sách tin phù hợp theo thứ tự giá tăng dần.
+- **Kết quả thực tế**: Chặn từ khóa cấm chính xác 100%, lọc giá và độ mới khớp 100% CSDL.
 - **Trạng thái kiểm thử**: **PASS (Bắt lỗi chuẩn)**
 
 ---
@@ -693,6 +720,29 @@ Mã Test Case được quy chuẩn theo cấu trúc: `TC_<MODULE>_<STT>`
 
 ---
 
+#### TC_MOD_07: [HỢP LỆ - ĐẠT] Kiểm duyệt viên giám sát và xử lý giao dịch tranh chấp (`Kiểm duyệt giao dịch`)
+- **Mục tiêu**: Kiểm tra đầy đủ nhánh chức năng **Kiểm duyệt giao dịch** trên Cổng Kiểm duyệt viên (`/moderator/transactions`).
+- **Các bước thực hiện**:
+  1. Đăng nhập tài khoản Kiểm duyệt viên (`moderator@stu.edu.vn`), mở mục **"Kiểm duyệt giao dịch"**.
+  2. Xem danh sách lịch hẹn STU, kiểm tra lịch sử tiến trình (`transaction_timeline`).
+  3. Thực hiện đánh dấu `DISPUTED` hoặc `CANCELLED` kèm lý do đối với giao dịch có dấu hiệu bất thường.
+- **Kết quả mong đợi**: Cập nhật trạng thái giao dịch, tự động mở lại tin đăng (`ACTIVE`) nếu hủy, gửi thông báo tới cả người mua/người bán và ghi nhận vào `stu_moderation_db.moderation_audit_logs`.
+- **Kết quả thực tế**: Hoạt động đồng bộ đầy đủ giữa MySQL, Backend API và giao diện Moderator.
+- **Trạng thái kiểm thử**: **PASS**
+
+---
+
+#### TC_MOD_08: [HỢP LỆ - ĐẠT] Quản lý danh mục từ khóa cấm và tra cứu Nhật ký kiểm duyệt nội bộ
+- **Mục tiêu**: Kiểm tra các trang `/moderator/keywords` và `/moderator/logs` sử dụng dữ liệu thật từ `stu_moderation_db`.
+- **Các bước thực hiện**:
+  1. Tại `/moderator/keywords`, thêm mới, bật/tắt hoặc kiểm thử nhanh từ khóa cấm.
+  2. Tại `/moderator/logs`, tra cứu toàn bộ lịch sử hành động kiểm duyệt.
+- **Kết quả mong đợi**: Dữ liệu đồng bộ tức thời với bảng `forbidden_keywords` và `moderation_audit_logs`, không còn dữ liệu tĩnh.
+- **Kết quả thực tế**: Hoạt động chính xác với 10 quy tắc từ khóa cấm STU và nhật ký kiểm duyệt theo thời gian thực.
+- **Trạng thái kiểm thử**: **PASS**
+
+---
+
 ### PHÂN HỆ 6: QUẢN TRỊ HỆ THỐNG & NHẬT KÝ KIỂM TOÁN (TC_ADMIN)
 
 #### TC_ADMIN_01: [HỢP LỆ - ĐẠT] Quản trị viên duyệt công khai bài đăng từ hàng chờ kiểm duyệt
@@ -803,7 +853,7 @@ Mã Test Case được quy chuẩn theo cấu trúc: `TC_<MODULE>_<STT>`
   2. Mở trang **"Nhật ký kiểm toán & Hệ thống"** (`/admin/logs`).
 - **Kết quả mong đợi**:
   + Xuất hiện ngay bản ghi mới nhất với đầy đủ: Thời gian (Timestamp), Tên Admin thực hiện, Địa chỉ IP, Hành động (Action: APPROVE_LISTING, LOCK_USER...), Tài nguyên tác động và Kết quả (SUCCESS).
-- **Kết quả thực tế**: Ghi nhận bất biến vào bảng `stu_audit_db.audit_logs`, không thất thoát sự kiện nào.
+- **Kết quả thực tế**: Ghi nhận bất biến vào bảng `stu_identity_db.audit_logs` (và `stu_moderation_db.moderation_audit_logs`), không thất thoát sự kiện nào.
 - **Trạng thái kiểm thử**: **PASS**
 
 ---
@@ -821,10 +871,10 @@ Mã Test Case được quy chuẩn theo cấu trúc: `TC_<MODULE>_<STT>`
 ## 4. KẾT LUẬN & ĐÁNH GIÁ ĐỘ SẴN SÀNG TRIỂN KHAI
 
 ### 4.1. Đánh giá tổng quát
-- Toàn bộ **58/58 Test Cases** trên cả 6 phân hệ chức năng của đồ án STU Marketplace đều đã được thực thi và đạt kết quả kiểm thử **100% PASS**.
+- Toàn bộ **60/60 Test Cases** trên cả 6 phân hệ chức năng của đồ án STU Marketplace đều đã được thực thi và đạt kết quả kiểm thử **100% PASS**.
 - Hệ thống đã bao quát hoàn chỉnh cả 2 diện mạo kiểm thử phần mềm chuyên nghiệp:
-  1. **Các ca kiểm thử Hợp lệ (33 ca)**: Đảm bảo các luồng nghiệp vụ mua bán, hẹn gặp, chat, đánh giá diễn ra thuận tiện, trực quan, phục vụ tốt đời sống học tập của sinh viên Đại học STU.
-  2. **Các ca kiểm thử Bắt lỗi & Ngoại lệ (25 ca)**: Đảm bảo khả năng chịu lỗi cao, bảo vệ dữ liệu sinh viên, ngăn chặn triệt để các hành vi lừa đảo, giả mạo email ngoài trường, nhập giá ảo, spam chat, hoặc can thiệp trái phép quyền quản trị.
+  1. **Các ca kiểm thử Hợp lệ (36 ca)**: Đảm bảo các luồng nghiệp vụ đăng ký, khôi phục mật khẩu, mua bán, lọc giá/độ mới, hẹn gặp, chat (kèm hình ảnh), kiểm duyệt giao dịch và đánh giá diễn ra thuận tiện, trực quan, phục vụ tốt đời sống học tập của sinh viên Đại học STU.
+  2. **Các ca kiểm thử Bắt lỗi & Ngoại lệ (24 ca)**: Đảm bảo khả năng chịu lỗi cao, bảo vệ dữ liệu sinh viên, ngăn chặn triệt để các hành vi lừa đảo, giả mạo email ngoài trường, nhập giá ảo, từ khóa hàng cấm/thi hộ, hẹn gặp ngoài khuôn viên trường, spam chat, hoặc can thiệp trái phép quyền quản trị.
 
 ### 4.2. Khắc phục triệt để các đóng góp của Giảng viên hướng dẫn
 | Yêu cầu của Giảng viên hướng dẫn | Tình trạng kiểm thử | Ca kiểm thử bảo chứng |

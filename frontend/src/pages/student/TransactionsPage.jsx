@@ -23,15 +23,23 @@ import {
   Star,
   X
 } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, resolveAssetUrl, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/hooks/useAuth';
 import { formatVND, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 
+function getDefaultMeetingTimeISO() {
+  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  d.setHours(14, 0, 0, 0);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function TransactionsPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const targetListingId = searchParams.get('listingId');
   const { user } = useAuth();
   const { toast } = useToast();
 
@@ -42,7 +50,9 @@ export function TransactionsPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   const [transactions, setTransactions] = useState([]);
+  const [availableListings, setAvailableListings] = useState([]);
   const [selectedTx, setSelectedTx] = useState(null);
+  const [txTimeline, setTxTimeline] = useState([]);
   const [receiptTx, setReceiptTx] = useState(null);
   const [showNewModal, setShowNewModal] = useState(false);
 
@@ -54,11 +64,11 @@ export function TransactionsPage() {
 
   // Form state for creating new transaction
   const [newTxForm, setNewTxForm] = useState({
-    listingId: 1,
-    title: 'Giáo trình Lập trình Web & Ứng dụng STU',
-    agreedPrice: 35000,
+    listingId: '',
+    title: '',
+    agreedPrice: 0,
     meetingLocation: 'Sảnh A - Tòa nhà Trung tâm STU',
-    meetingTime: '15:30 Chiều nay',
+    meetingTime: getDefaultMeetingTimeISO(),
   });
 
   const fetchTransactions = async () => {
@@ -80,7 +90,65 @@ export function TransactionsPage() {
 
   useEffect(() => {
     fetchTransactions();
-  }, []);
+    // Load active listings for proposal selector
+    apiClient
+      .get('/api/v1/listings', { params: { size: 50 } })
+      .then((res) => {
+        const items = (res?.data?.data?.content || []).filter(
+          (l) => Number(l.sellerId || l.seller_id) !== Number(user?.id)
+        );
+        setAvailableListings(items);
+        if (!targetListingId && items.length > 0) {
+          setNewTxForm((prev) =>
+            prev.listingId
+              ? prev
+              : {
+                  ...prev,
+                  listingId: items[0].id,
+                  title: items[0].title,
+                  agreedPrice: Number(items[0].price || 0),
+                }
+          );
+        }
+      })
+      .catch(() => {});
+  }, [user?.id]);
+
+  // Handle ?listingId=... from ListingDetailPage or MessagesPage
+  useEffect(() => {
+    if (!targetListingId) return;
+    apiClient
+      .get(`/api/v1/listings/${targetListingId}`)
+      .then((res) => {
+        const item = res?.data?.data;
+        if (item) {
+          const locRaw = item.location_notes || item.locationNotes || 'Sảnh A - Tòa nhà Trung tâm STU';
+          const cleanLoc = locRaw.includes(' • ') ? locRaw.split(' • ')[0] : locRaw;
+          setNewTxForm({
+            listingId: item.id,
+            title: item.title,
+            agreedPrice: Number(item.price || 0),
+            meetingLocation: cleanLoc || 'Sảnh A - Tòa nhà Trung tâm STU',
+            meetingTime: getDefaultMeetingTimeISO(),
+          });
+          setActiveTab('active');
+          setShowNewModal(true);
+        }
+      })
+      .catch(() => {});
+  }, [targetListingId]);
+
+  // Fetch timeline for selectedTx
+  useEffect(() => {
+    if (!selectedTx?.id) {
+      setTxTimeline([]);
+      return;
+    }
+    apiClient
+      .get(`/api/v1/transactions/${selectedTx.id}/timeline`)
+      .then((res) => setTxTimeline(res?.data?.data || []))
+      .catch(() => setTxTimeline([]));
+  }, [selectedTx?.id, selectedTx?.status]);
 
   const handleUpdateStatus = async (txId, newStatus) => {
     try {
@@ -92,7 +160,6 @@ export function TransactionsPage() {
           ? 'Đã xác nhận hoàn tất giao dịch và chuyển giao đồ dùng!'
           : 'Đã hủy đề nghị giao dịch'
       );
-      // Update local state
       setTransactions((prev) =>
         prev.map((t) => (t.id === txId ? { ...t, status: newStatus } : t))
       );
@@ -100,7 +167,7 @@ export function TransactionsPage() {
         setSelectedTx((prev) => ({ ...prev, status: newStatus }));
       }
     } catch (err) {
-      toast.error('Không thể cập nhật trạng thái: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Không thể cập nhật trạng thái giao dịch'));
     }
   };
 
@@ -114,11 +181,14 @@ export function TransactionsPage() {
         comment: reviewComment || 'Giao dịch nhanh chóng, đồ dùng đúng mô tả và đối tác rất thân thiện!',
       });
       toast.success('Đã gửi đánh giá đối tác sinh viên STU thành công!');
+      setTransactions((prev) =>
+        prev.map((t) => (t.id === reviewTx.id ? { ...t, hasReviewed: true } : t))
+      );
       setReviewTx(null);
       setReviewComment('');
       setReviewRating(5);
     } catch (err) {
-      toast.error('Không thể gửi đánh giá: ' + (err.response?.data?.message || err.message));
+      toast.error(extractErrorMessage(err, 'Không thể gửi đánh giá đối tác'));
     } finally {
       setIsSubmittingReview(false);
     }
@@ -126,28 +196,94 @@ export function TransactionsPage() {
 
   const handleCreateTransaction = async (e) => {
     e.preventDefault();
+    if (!newTxForm.listingId) {
+      toast.error('Vui lòng chọn sản phẩm cần tạo lịch hẹn tại STU');
+      return;
+    }
     try {
-      await apiClient.post('/api/v1/transactions', newTxForm);
+      await apiClient.post('/api/v1/transactions', {
+        listingId: Number(newTxForm.listingId),
+        agreedPrice: Number(newTxForm.agreedPrice || 0),
+        meetingLocation: newTxForm.meetingLocation,
+        meetingTime: newTxForm.meetingTime ? new Date(newTxForm.meetingTime).toISOString() : new Date().toISOString(),
+      });
       toast.success('Đã gửi đề nghị giao dịch hẹn gặp tại khuôn viên STU!');
       setShowNewModal(false);
+      if (targetListingId) setSearchParams({});
       fetchTransactions();
     } catch (err) {
-      toast.error('Lỗi khi tạo đề nghị: ' + err.message);
+      toast.error(extractErrorMessage(err, 'Không thể tạo đề nghị hẹn gặp'));
     }
+  };
+
+  const handleDownloadReceipt = (tx) => {
+    if (!tx) return;
+    const htmlContent = `<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Biên nhận giao dịch ${tx.transaction_code || tx.id} - STU Marketplace</title>
+<style>
+  body { font-family: 'Times New Roman', serif; max-width: 680px; margin: 32px auto; color: #0f172a; line-height: 1.6; padding: 24px; border: 1px solid #cbd5e1; }
+  .header { text-align: center; border-bottom: 2px dashed #94a3b8; padding-bottom: 14px; margin-bottom: 18px; }
+  .school { font-size: 13px; font-weight: bold; color: #1d4ed8; letter-spacing: 0.5px; }
+  h1 { font-size: 20px; margin: 6px 0 4px; }
+  .row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+  .total { font-size: 18px; font-weight: bold; color: #ea580c; margin-top: 10px; }
+  .footer { margin-top: 24px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div class="school">TRƯỜNG ĐẠI HỌC CÔNG NGHỆ SÀI GÒN (STU) - 180 CAO LỖ, P.4, Q.8, TP.HCM</div>
+    <h1>BIÊN NHẬN TRAO ĐỔI ĐỒ DÙNG SINH VIÊN</h1>
+    <div>Mã giao dịch: <strong>${tx.transaction_code || `TX-STU-${tx.id}`}</strong></div>
+  </div>
+  <div class="row"><span>Sản phẩm trao đổi:</span><strong>${tx.listingTitle || ''}</strong></div>
+  <div class="row"><span>Bên mua:</span><strong>${tx.buyerName || ''} (${tx.buyerStudentCode || 'SV STU'})</strong></div>
+  <div class="row"><span>Bên bán:</span><strong>${tx.sellerName || ''} (${tx.sellerStudentCode || 'SV STU'})</strong></div>
+  <div class="row"><span>Địa điểm hẹn gặp tại STU:</span><strong>${tx.meeting_location || '180 Cao Lỗ, STU'}</strong></div>
+  <div class="row"><span>Thời gian hẹn gặp:</span><strong>${tx.meeting_time ? formatDate(tx.meeting_time) : ''}</strong></div>
+  <div class="row"><span>Trạng thái giao dịch:</span><strong>${tx.status}</strong></div>
+  <div class="row total"><span>Giá trị thỏa thuận:</span><span>${formatVND(tx.agreed_price || tx.price || 0)}</span></div>
+  <div class="footer">
+    Biên nhận điện tử ghi nhận trao đổi trực tiếp giữa sinh viên trong khuôn viên STU (không giữ tiền trung gian).<br/>
+    Xuất lúc: ${new Date().toLocaleString('vi-VN')}
+  </div>
+</body>
+</html>`;
+    const printWin = window.open('', '_blank', 'width=760,height=650');
+    if (printWin) {
+      printWin.document.write(htmlContent);
+      printWin.document.close();
+      printWin.focus();
+      setTimeout(() => printWin.print(), 300);
+    } else {
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `BienNhan_${tx.transaction_code || tx.id}.html`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    toast.success('Đã mở bản in / xuất PDF biên nhận giao dịch STU!');
   };
 
   // Filter transactions for Active Tab
   const filteredActiveTxs = transactions.filter((t) => {
     if (filterStatus === 'all') return true;
     if (filterStatus === 'pending_confirm') return t.status === 'REQUESTED' || t.status === 'PENDING';
-    if (filterStatus === 'confirmed') return t.status === 'ACCEPTED';
+    if (filterStatus === 'confirmed') return t.status === 'ACCEPTED' || t.status === 'CONFIRMED';
     if (filterStatus === 'completed') return t.status === 'COMPLETED';
-    if (filterStatus === 'cancelled') return t.status === 'CANCELLED';
+    if (filterStatus === 'cancelled') return t.status === 'CANCELLED' || t.status === 'DISPUTED';
     return true;
   });
 
   // Filter transactions for History Tab
   const filteredHistoryTxs = transactions.filter((t) => {
+    if (historyType === 'buyer' && !t.isBuyer) return false;
+    if (historyType === 'seller' && t.isBuyer) return false;
     const matchesSearch =
       !historySearch ||
       (t.transaction_code && t.transaction_code.toLowerCase().includes(historySearch.toLowerCase())) ||
@@ -166,9 +302,12 @@ export function TransactionsPage() {
       case 'PENDING':
         return <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-700">Chờ xác nhận</span>;
       case 'ACCEPTED':
+      case 'CONFIRMED':
         return <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-stu-blue">Đã hẹn gặp STU</span>;
       case 'COMPLETED':
         return <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">Hoàn tất</span>;
+      case 'DISPUTED':
+        return <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-700">Đang kiểm duyệt tranh chấp</span>;
       case 'CANCELLED':
         return <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700">Đã hủy</span>;
       default:
@@ -379,13 +518,13 @@ export function TransactionsPage() {
                     <div>
                       <span className="text-slate-500 block text-xs">Đối tác sinh viên:</span>
                       <strong className="text-slate-800 font-bold">
-                        {selectedTx.partnerName || 'Lê Thảo Vy (DH52201456)'}
+                        {selectedTx.partnerName || 'Sinh viên STU'}
                       </strong>
                     </div>
                     <div>
                       <span className="text-slate-500 block text-xs">Thời gian hẹn:</span>
                       <strong className="text-slate-800 font-bold">
-                        {selectedTx.meeting_time || '14:30 - Hôm nay'}
+                        {selectedTx.meeting_time ? formatDate(selectedTx.meeting_time) : 'Thỏa thuận qua Chat'}
                       </strong>
                     </div>
                     <div>
@@ -402,6 +541,22 @@ export function TransactionsPage() {
                       </strong>
                     </div>
                   </div>
+
+                  {txTimeline.length > 0 && (
+                    <div className="pt-3 border-t border-slate-100 space-y-2">
+                      <p className="text-xs font-bold text-slate-700">Tiến trình lịch sử giao dịch:</p>
+                      <div className="space-y-1.5">
+                        {txTimeline.map((tl) => (
+                          <div key={tl.id} className="text-[11px] flex items-start justify-between gap-2 bg-slate-50 px-3 py-1.5 rounded-lg">
+                            <span className="text-slate-700">
+                              <strong className="text-stu-blue">[{tl.status}]</strong> {tl.note}
+                            </span>
+                            <span className="text-slate-400 font-mono shrink-0">{formatDate(tl.createdAt)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="p-3 bg-amber-50 rounded-xl border border-amber-200/80 text-xs text-amber-800">
                     <p className="font-semibold flex items-center gap-1.5">
@@ -570,9 +725,9 @@ export function TransactionsPage() {
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap text-xs text-slate-700">
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold mr-1.5 bg-blue-50 text-stu-blue">
-                          SV STU
+                          {t.isBuyer ? 'Mua vào' : 'Bán ra'}
                         </span>
-                        {t.partnerName || 'Phạm Gia Bảo'}
+                        {t.partnerName || 'Sinh viên STU'}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap font-extrabold text-stu-orange">
                         {formatVND(t.agreed_price || t.price || 0)}
@@ -641,15 +796,15 @@ export function TransactionsPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Đối tác sinh viên:</span>
-                <strong className="text-slate-800">{receiptTx.partnerName || 'Lê Thảo Vy'}</strong>
+                <strong className="text-slate-800">{receiptTx.partnerName || 'Sinh viên STU'}</strong>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Địa điểm hẹn tại STU:</span>
-                <strong className="text-stu-blue text-right">{receiptTx.meeting_location || 'Sảnh A'}</strong>
+                <strong className="text-stu-blue text-right">{receiptTx.meeting_location || 'Sảnh A - STU'}</strong>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Thời gian hẹn:</span>
-                <strong className="text-slate-800">{receiptTx.meeting_time || 'Hôm nay'}</strong>
+                <strong className="text-slate-800">{receiptTx.meeting_time ? formatDate(receiptTx.meeting_time) : 'Hôm nay'}</strong>
               </div>
               <div className="pt-2 border-t border-dashed border-slate-200 flex justify-between items-center text-sm">
                 <span className="font-bold text-slate-700">Giá trị giao dịch:</span>
@@ -670,14 +825,11 @@ export function TransactionsPage() {
 
             <div className="mt-5 flex gap-2">
               <button
-                onClick={() => {
-                  toast.success('Đã tải xuống biên nhận dạng PDF thành công!');
-                  setReceiptTx(null);
-                }}
+                onClick={() => handleDownloadReceipt(receiptTx)}
                 className="flex-1 py-2.5 rounded-xl bg-stu-blue hover:bg-stu-darkBlue text-white text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
-                <span>Lưu biên nhận PDF</span>
+                <span>In / Lưu biên nhận PDF</span>
               </button>
               <button
                 onClick={() => setReceiptTx(null)}
@@ -708,21 +860,45 @@ export function TransactionsPage() {
 
             <form onSubmit={handleCreateTransaction} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Tên món đồ cần mua/bán</label>
-                <input
-                  type="text"
-                  value={newTxForm.title}
-                  onChange={(e) => setNewTxForm({ ...newTxForm, title: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm focus:border-stu-blue focus:outline-none"
-                  required
-                />
+                <label className="block text-xs font-bold text-slate-700 mb-1">Chọn sản phẩm đang mở bán tại STU *</label>
+                {targetListingId && newTxForm.title ? (
+                  <input
+                    type="text"
+                    value={`#${newTxForm.listingId} — ${newTxForm.title}`}
+                    disabled
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700"
+                  />
+                ) : (
+                  <select
+                    value={newTxForm.listingId}
+                    onChange={(e) => {
+                      const chosen = availableListings.find((l) => Number(l.id) === Number(e.target.value));
+                      setNewTxForm({
+                        ...newTxForm,
+                        listingId: e.target.value,
+                        title: chosen?.title || '',
+                        agreedPrice: Number(chosen?.price || 0),
+                      });
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm focus:border-stu-blue focus:outline-none"
+                    required
+                  >
+                    <option value="">-- Chọn tin đăng trên sàn STU --</option>
+                    {availableListings.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        #{l.id} — {l.title} ({formatVND(l.price)})
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Giá thỏa thuận (VNĐ)</label>
                   <input
                     type="number"
+                    min="0"
                     value={newTxForm.agreedPrice}
                     onChange={(e) => setNewTxForm({ ...newTxForm, agreedPrice: Number(e.target.value) })}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-bold text-stu-orange focus:border-stu-blue focus:outline-none"
@@ -732,10 +908,9 @@ export function TransactionsPage() {
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Thời gian hẹn gặp</label>
                   <input
-                    type="text"
+                    type="datetime-local"
                     value={newTxForm.meetingTime}
                     onChange={(e) => setNewTxForm({ ...newTxForm, meetingTime: e.target.value })}
-                    placeholder="VD: 10h sáng mai"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm focus:border-stu-blue focus:outline-none"
                     required
                   />

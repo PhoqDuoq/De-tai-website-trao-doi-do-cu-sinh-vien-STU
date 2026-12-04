@@ -18,7 +18,7 @@ import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/Button';
 import { formatVND, formatDate } from '@/lib/utils';
-import { apiClient } from '@/api/client';
+import { apiClient, resolveAssetUrl } from '@/api/client';
 
 export function MyListingsPage() {
   const navigate = useNavigate();
@@ -191,7 +191,7 @@ export function MyListingsPage() {
               <div className="flex flex-col sm:flex-row gap-5">
                 <img
                   src={
-                    item.primaryImageUrl ||
+                    resolveAssetUrl(item.primaryImageUrl) ||
                     'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80'
                   }
                   alt={item.title}
@@ -261,7 +261,7 @@ export function MyListingsPage() {
                       </button>
                     )}
 
-                    <Link to="/posting-fee">
+                    <Link to={`/posting-fee?listingId=${item.id}`}>
                       <button className="px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-stu-blue text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
                         <Rocket className="w-3.5 h-3.5" />
                         <span>Đẩy tin nổi bật</span>

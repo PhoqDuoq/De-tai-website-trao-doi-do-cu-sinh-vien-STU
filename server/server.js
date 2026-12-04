@@ -3,14 +3,26 @@ import cors from 'cors';
 import mysql from 'mysql2/promise';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const UPLOADS_ROOT = path.join(__dirname, 'uploads');
+
+for (const folder of ['listings', 'avatars', 'verifications', 'chat']) {
+  fs.mkdirSync(path.join(UPLOADS_ROOT, folder), { recursive: true });
+}
 
 const app = express();
 const PORT = 8080;
 const JWT_SECRET = 'STU_MARKETPLACE_SUPER_SECRET_KEY_2026';
 
 app.use(cors({ origin: true, credentials: true }));
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
 // Database connection pool connecting to WampServer MySQL
 const pool = mysql.createPool({
@@ -130,21 +142,107 @@ function requireRole(...allowedRoles) {
   };
 }
 
+// ==========================================
+// 0. FILE UPLOAD & STATIC SERVING ENDPOINTS
+// ==========================================
+const ALLOWED_UPLOAD_FOLDERS = new Set(['listings', 'avatars', 'verifications', 'chat']);
+
+app.post('/api/v1/uploads/base64', authenticateToken, async (req, res) => {
+  try {
+    const { dataUrl, filename = 'image.jpg', folder = 'listings' } = req.body;
+    const safeFolder = ALLOWED_UPLOAD_FOLDERS.has(folder) ? folder : 'listings';
+
+    if (!dataUrl || typeof dataUrl !== 'string') {
+      return failure(res, 'Vui lòng cung cấp dữ liệu hình ảnh hợp lệ', 400);
+    }
+
+    const matches = dataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp|gif));base64,(.+)$/i);
+    if (!matches) {
+      return failure(res, 'Định dạng ảnh không hợp lệ! Chỉ chấp nhận JPG, PNG, WEBP hoặc GIF.', 400);
+    }
+
+    const mimeType = matches[1].toLowerCase();
+    const base64Data = matches[2];
+    const buffer = Buffer.from(base64Data, 'base64');
+
+    if (buffer.length > 5 * 1024 * 1024) {
+      return failure(res, 'Kích thước hình ảnh vượt quá giới hạn 5MB.', 400);
+    }
+
+    const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : mimeType === 'image/gif' ? 'gif' : 'jpg';
+    const baseName = path.basename(String(filename).replace(/[^a-zA-Z0-9._-]/g, '_'), path.extname(String(filename))) || 'upload';
+    const finalName = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}_${baseName.slice(0, 30)}.${ext}`;
+    const destPath = path.join(UPLOADS_ROOT, safeFolder, finalName);
+
+    fs.writeFileSync(destPath, buffer);
+    return success(res, { url: `/api/v1/uploads/${safeFolder}/${finalName}`, mimeType, size: buffer.length }, 'Tải ảnh lên thành công!', 201);
+  } catch (err) {
+    return failure(res, 'Lỗi khi lưu hình ảnh: ' + err.message, 500);
+  }
+});
+
+app.get('/api/v1/uploads/:folder/:filename', (req, res) => {
+  try {
+    const { folder, filename } = req.params;
+    if (!ALLOWED_UPLOAD_FOLDERS.has(folder)) {
+      return res.status(404).end();
+    }
+    const safeName = path.basename(filename);
+    const filePath = path.join(UPLOADS_ROOT, folder, safeName);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).end();
+    }
+    return res.sendFile(filePath);
+  } catch (err) {
+    return res.status(500).end();
+  }
+});
+
+// Helper to record moderation audit logs in stu_moderation_db
+async function recordModerationLog({ moderatorId, actionType, targetType, targetId, reason }) {
+  try {
+    await pool.query(
+      `INSERT INTO stu_moderation_db.moderation_audit_logs (moderator_id, action_type, target_type, target_id, reason)
+       VALUES (?, ?, ?, ?, ?)`,
+      [moderatorId, actionType, targetType, Number(targetId) || 0, reason || null]
+    );
+  } catch (err) {
+    console.warn('recordModerationLog warning:', err.message);
+  }
+}
+
 // Helper to seed initial accounts
 async function initDatabaseDefaults() {
   try {
-    // 0. Ensure status column in stu_identity_db.users supports 'LOCKED', 'ACTIVE', 'BANNED'
+    // 0. Ensure status & profile columns in stu_identity_db.users
     try {
       await pool.query('ALTER TABLE stu_identity_db.users MODIFY COLUMN status VARCHAR(50) NOT NULL DEFAULT "ACTIVE"');
     } catch (e) {}
+    for (const alterSql of [
+      "ALTER TABLE stu_identity_db.users ADD COLUMN faculty VARCHAR(100) NULL DEFAULT 'Công nghệ Thông tin'",
+      "ALTER TABLE stu_identity_db.users ADD COLUMN student_class VARCHAR(50) NULL DEFAULT 'D22_TH01'",
+      "ALTER TABLE stu_identity_db.users ADD COLUMN bio TEXT NULL",
+      "ALTER TABLE stu_identity_db.user_verifications MODIFY COLUMN status VARCHAR(50) NOT NULL DEFAULT 'PENDING'",
+    ]) {
+      try { await pool.query(alterSql); } catch (e) {}
+    }
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS stu_identity_db.password_reset_tokens (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        user_id BIGINT UNSIGNED NOT NULL,
+        token VARCHAR(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+        expires_at TIMESTAMP NOT NULL,
+        used TINYINT(1) NOT NULL DEFAULT '0',
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uk_reset_token (token),
+        KEY idx_reset_user (user_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
 
     const defaultPassword = await bcrypt.hash('Stu@123456', 10);
     const adminPassword = await bcrypt.hash('Admin@123456', 10);
-
-    // 1. Create or ensure accounts in stu_identity_db
-    try {
-      await pool.query('ALTER TABLE stu_identity_db.user_verifications MODIFY COLUMN status VARCHAR(50) NOT NULL DEFAULT "PENDING"');
-    } catch (e) {}
 
     await pool.query(`
       INSERT INTO stu_identity_db.users (id, student_id, email, password_hash, full_name, phone_number, role, status)
@@ -156,13 +254,19 @@ async function initDatabaseDefaults() {
       ON DUPLICATE KEY UPDATE full_name = VALUES(full_name), password_hash = VALUES(password_hash), role = VALUES(role), status = VALUES(status);
     `);
 
-    // Ensure student verifications
-    await pool.query(`
-      INSERT INTO stu_identity_db.user_verifications (user_id, student_card_image_url, status)
-      VALUES (3, 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=300', 'APPROVED'),
-             (4, 'https://images.unsplash.com/photo-1517055729441-db3aab13588f?w=300', 'APPROVED')
-      ON DUPLICATE KEY UPDATE status = 'APPROVED';
-    `);
+    // Ensure student verifications without creating duplicate rows on restart
+    for (const [uid, img] of [
+      [3, 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=300'],
+      [4, 'https://images.unsplash.com/photo-1517055729441-db3aab13588f?w=300'],
+    ]) {
+      const [existingVerif] = await pool.query('SELECT id FROM stu_identity_db.user_verifications WHERE user_id = ? LIMIT 1', [uid]);
+      if (existingVerif.length === 0) {
+        await pool.query(
+          `INSERT INTO stu_identity_db.user_verifications (user_id, student_card_image_url, status) VALUES (?, ?, 'APPROVED')`,
+          [uid, img]
+        );
+      }
+    }
 
     // 2. Sample listings in stu_listing_db
     const [rows] = await pool.query('SELECT count(*) as count FROM stu_listing_db.listings');
@@ -350,9 +454,9 @@ app.post('/api/v1/auth/register', async (req, res) => {
 
     const tokenPayload = {
       id: newUserId,
-      email,
-      fullName,
-      studentCode: studentCode || null,
+      email: trimmedEmail,
+      fullName: fullName.trim(),
+      studentCode: finalStudentCode || null,
       roles: ['STUDENT'],
       status: 'ACTIVE',
       verificationStatus: 'PENDING',
@@ -381,8 +485,9 @@ app.post('/api/v1/auth/register', async (req, res) => {
 app.post('/api/v1/auth/login', async (req, res) => {
   try {
     const { emailOrStudentCode, password } = req.body;
+    const identifier = (emailOrStudentCode || '').trim();
 
-    if (!emailOrStudentCode || !password) {
+    if (!identifier || !password) {
       return failure(res, 'Vui lòng nhập Email/MSSV và Mật khẩu');
     }
 
@@ -390,9 +495,9 @@ app.post('/api/v1/auth/login', async (req, res) => {
       `SELECT u.*, v.status as verification_status 
        FROM stu_identity_db.users u
        LEFT JOIN stu_identity_db.user_verifications v ON u.id = v.user_id
-       WHERE u.email = ? OR u.student_id = ?
+       WHERE LOWER(u.email) = LOWER(?) OR UPPER(u.student_id) = UPPER(?)
        ORDER BY v.id DESC LIMIT 1`,
-      [emailOrStudentCode, emailOrStudentCode]
+      [identifier, identifier]
     );
 
     if (users.length === 0) {
@@ -421,7 +526,7 @@ app.post('/api/v1/auth/login', async (req, res) => {
       studentCode: user.student_id,
       roles: [user.role],
       status: user.status,
-      verificationStatus: user.verification_status || 'VERIFIED',
+      verificationStatus: user.verification_status || (user.role === 'STUDENT' ? 'PENDING' : 'VERIFIED'),
     };
 
     const accessToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: '7d' });
@@ -438,11 +543,43 @@ app.post('/api/v1/auth/login', async (req, res) => {
   }
 });
 
+// Helper to compute real user marketplace metrics from DB
+async function getUserStats(userId) {
+  const [[listingAgg]] = await pool.query(
+    `SELECT COUNT(*) as totalListings,
+            SUM(CASE WHEN status IN ('ACTIVE','PUBLISHED') THEN 1 ELSE 0 END) as activeListings
+     FROM stu_listing_db.listings WHERE seller_id = ?`,
+    [userId]
+  );
+  const [[txAgg]] = await pool.query(
+    `SELECT COUNT(*) as completedTransactions,
+            COALESCE(SUM(agreed_price), 0) as completedValue
+     FROM stu_transaction_db.transactions
+     WHERE (buyer_id = ? OR seller_id = ?) AND status = 'COMPLETED'`,
+    [userId, userId]
+  );
+  const [[revAgg]] = await pool.query(
+    `SELECT COUNT(*) as reviewCount, COALESCE(AVG(rating), 0) as avgRating
+     FROM stu_interaction_db.reviews WHERE reviewee_id = ?`,
+    [userId]
+  );
+  return {
+    totalListings: Number(listingAgg?.totalListings || 0),
+    activeListings: Number(listingAgg?.activeListings || 0),
+    completedTransactions: Number(txAgg?.completedTransactions || 0),
+    completedValue: Number(txAgg?.completedValue || 0),
+    totalTransactionValue: Number(txAgg?.completedValue || 0),
+    reviewCount: Number(revAgg?.reviewCount || 0),
+    avgRating: Number(revAgg?.reviewCount || 0) > 0 ? Number(Number(revAgg.avgRating).toFixed(1)) : null,
+  };
+}
+
 // Get Current User Profile
 app.get('/api/v1/users/me', authenticateToken, async (req, res) => {
   try {
     const [users] = await pool.query(
-      `SELECT u.id, u.student_id, u.email, u.full_name, u.phone_number, u.role, u.status,
+      `SELECT u.id, u.student_id, u.email, u.full_name, u.phone_number, u.avatar_url,
+              u.faculty, u.student_class, u.bio, u.role, u.status, u.created_at,
               v.status as verification_status
        FROM stu_identity_db.users u
        LEFT JOIN stu_identity_db.user_verifications v ON u.id = v.user_id
@@ -455,16 +592,147 @@ app.get('/api/v1/users/me', authenticateToken, async (req, res) => {
     }
 
     const user = users[0];
+    const stats = await getUserStats(user.id);
     return success(res, {
       id: user.id,
       studentCode: user.student_id,
       email: user.email,
       fullName: user.full_name,
       phone: user.phone_number,
+      avatarUrl: user.avatar_url,
+      faculty: user.faculty || 'Công nghệ Thông tin',
+      studentClass: user.student_class || 'D22_TH01',
+      bio: user.bio || '',
       roles: [user.role],
       status: user.status,
-      verificationStatus: user.verification_status || 'VERIFIED',
+      verificationStatus: user.verification_status || (user.role === 'STUDENT' ? 'PENDING' : 'VERIFIED'),
+      createdAt: user.created_at,
+      stats,
     });
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
+// Get Public Seller Profile by ID (for ListingDetailPage -> Seller Profile)
+app.get('/api/v1/users/:id/public', async (req, res) => {
+  try {
+    const targetId = Number(req.params.id);
+    const [users] = await pool.query(
+      `SELECT u.id, u.student_id, u.full_name, u.avatar_url, u.faculty, u.student_class, u.bio, u.role, u.status, u.created_at,
+              v.status as verification_status
+       FROM stu_identity_db.users u
+       LEFT JOIN stu_identity_db.user_verifications v ON u.id = v.user_id
+       WHERE u.id = ? ORDER BY v.id DESC LIMIT 1`,
+      [targetId]
+    );
+    if (users.length === 0) {
+      return failure(res, 'Không tìm thấy thông tin sinh viên STU', 404);
+    }
+    const u = users[0];
+    const stats = await getUserStats(targetId);
+    const [listings] = await pool.query(
+      `SELECT l.*, c.name as categoryName,
+              (SELECT image_url FROM stu_listing_db.listing_images WHERE listing_id = l.id ORDER BY display_order ASC LIMIT 1) as primaryImageUrl
+       FROM stu_listing_db.listings l
+       LEFT JOIN stu_listing_db.categories c ON l.category_id = c.id
+       WHERE l.seller_id = ? AND l.status IN ('ACTIVE','PUBLISHED','TRADING','SOLD')
+       ORDER BY l.id DESC`,
+      [targetId]
+    );
+    const [reviews] = await pool.query(
+      `SELECT r.id, r.reviewer_id as reviewerId, r.reviewee_id as revieweeId, r.transaction_id as transactionId,
+              r.rating, r.comment, r.created_at as createdAt,
+              rv.full_name as reviewerName, rv.student_id as reviewerStudentCode
+       FROM stu_interaction_db.reviews r
+       JOIN stu_identity_db.users rv ON rv.id = r.reviewer_id
+       WHERE r.reviewee_id = ?
+       ORDER BY r.id DESC`,
+      [targetId]
+    );
+
+    const profile = {
+      id: u.id,
+      studentCode: u.student_id,
+      fullName: u.full_name,
+      avatarUrl: u.avatar_url,
+      faculty: u.faculty || 'Công nghệ Thông tin',
+      studentClass: u.student_class || '',
+      bio: u.bio || 'Sinh viên Trường Đại học Công nghệ Sài Gòn (STU).',
+      status: u.status,
+      verificationStatus: u.verification_status || 'PENDING',
+      createdAt: u.created_at,
+    };
+
+    return success(res, {
+      ...profile,
+      profile,
+      stats,
+      listings,
+      reviews,
+    });
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
+// Forgot Password (Generate secure recovery code - 15m TTL)
+app.post('/api/v1/auth/forgot-password', async (req, res) => {
+  try {
+    const email = (req.body.email || '').trim().toLowerCase();
+    if (!email) {
+      return failure(res, 'Vui lòng nhập email sinh viên STU', 400);
+    }
+
+    const [users] = await pool.query('SELECT id, email, full_name, status FROM stu_identity_db.users WHERE LOWER(email) = ?', [email]);
+    let demoResetCode = null;
+
+    if (users.length > 0 && users[0].status !== 'LOCKED') {
+      const code = 'STU-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+      await pool.query('UPDATE stu_identity_db.password_reset_tokens SET used = 1 WHERE user_id = ? AND used = 0', [users[0].id]);
+      await pool.query(
+        'INSERT INTO stu_identity_db.password_reset_tokens (user_id, token, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))',
+        [users[0].id, code]
+      );
+      demoResetCode = code;
+    }
+
+    // Anti-enumeration response while exposing demoResetCode for local defense verification
+    return success(res, { demoResetCode }, 'Nếu email STU tồn tại trong hệ thống, mã xác nhận khôi phục mật khẩu đã được tạo.');
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
+// Reset Password with verification code
+app.post('/api/v1/auth/reset-password', async (req, res) => {
+  try {
+    const { email, token, newPassword } = req.body;
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanToken = (token || '').trim().toUpperCase();
+
+    if (!cleanEmail || !cleanToken || !newPassword || newPassword.length < 6) {
+      return failure(res, 'Vui lòng nhập đầy đủ email, mã khôi phục và mật khẩu mới (tối thiểu 6 ký tự)', 400);
+    }
+
+    const [rows] = await pool.query(
+      `SELECT t.id as tokenId, u.id as userId
+       FROM stu_identity_db.password_reset_tokens t
+       JOIN stu_identity_db.users u ON u.id = t.user_id
+       WHERE LOWER(u.email) = ? AND t.token = ? AND t.used = 0 AND t.expires_at > NOW()
+       ORDER BY t.id DESC LIMIT 1`,
+      [cleanEmail, cleanToken]
+    );
+
+    if (rows.length === 0) {
+      return failure(res, 'Mã khôi phục không chính xác hoặc đã hết hạn', 400);
+    }
+
+    const newHash = await bcrypt.hash(newPassword, 10);
+    await pool.query('UPDATE stu_identity_db.users SET password_hash = ? WHERE id = ?', [newHash, rows[0].userId]);
+    await pool.query('UPDATE stu_identity_db.password_reset_tokens SET used = 1 WHERE id = ?', [rows[0].tokenId]);
+
+    return success(res, null, 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới.');
   } catch (err) {
     return failure(res, err.message, 500);
   }
@@ -481,7 +749,7 @@ app.post('/api/v1/auth/logout', (req, res) => {
 
 app.post('/api/v1/students/verify', authenticateToken, async (req, res) => {
   try {
-    const { studentCode, evidenceReference } = req.body;
+    const { studentCode, evidenceReference, method = 'MANUAL_REVIEW' } = req.body;
     const cardImage = evidenceReference || 'https://stu.edu.vn/card-demo.jpg';
 
     if (studentCode) {
@@ -492,13 +760,34 @@ app.post('/api/v1/students/verify', authenticateToken, async (req, res) => {
       await pool.query('UPDATE stu_identity_db.users SET student_id = ? WHERE id = ?', [code, req.user.id]);
     }
 
+    // MANUAL_REVIEW waits for Moderator approval; INSTITUTION_API checks STU domain and auto-approves
+    const isInstitutionalSso = method === 'INSTITUTION_API' && /@(student\.)?stu\.edu\.vn$/i.test(req.user.email || '');
+    const initialStatus = isInstitutionalSso ? 'APPROVED' : 'PENDING';
+
     const [result] = await pool.query(
       `INSERT INTO stu_identity_db.user_verifications (user_id, student_card_image_url, status)
-       VALUES (?, ?, 'APPROVED')`,
-      [req.user.id, cardImage]
+       VALUES (?, ?, ?)`,
+      [req.user.id, cardImage, initialStatus]
     );
 
-    return success(res, { id: result.insertId, status: 'APPROVED' }, 'Xác minh thẻ sinh viên STU thành công!', 201);
+    if (initialStatus === 'PENDING') {
+      try {
+        await pool.query(
+          `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
+           VALUES (2, 'Hồ sơ xác minh thẻ SV mới cần duyệt', ?, 'VERIFICATION', '/moderator/verifications')`,
+          [`Sinh viên ${req.user.fullName} vừa nộp thẻ SV chờ Kiểm duyệt viên đối chiếu.`]
+        );
+      } catch (e) {}
+    }
+
+    return success(
+      res,
+      { id: result.insertId, status: initialStatus },
+      initialStatus === 'APPROVED'
+        ? 'Xác minh thẻ sinh viên STU qua SSO thành công!'
+        : 'Đã gửi hồ sơ xác minh thẻ sinh viên! Kiểm duyệt viên STU sẽ xét duyệt sớm.',
+      201
+    );
   } catch (err) {
     return failure(res, err.message, 500);
   }
@@ -532,20 +821,26 @@ app.get('/api/v1/categories', async (req, res) => {
   }
 });
 
-// Get Public Listings (Search, filter, paging)
+// Get Public Listings (Search, category, price range, condition, sort, paging)
 app.get('/api/v1/listings', async (req, res) => {
   try {
-    const { keyword, search, q, categoryId, page = 0, size = 50 } = req.query;
+    const {
+      keyword,
+      search,
+      q,
+      categoryId,
+      minPrice,
+      maxPrice,
+      condition,
+      itemCondition,
+      sortBy = 'newest',
+      page = 0,
+      size = 50,
+    } = req.query;
     const searchTerm = (keyword || search || q || '').trim();
+    const condFilter = (condition || itemCondition || '').trim().toUpperCase();
 
-    let query = `
-      SELECT l.id, l.title, l.description, l.price, l.item_condition as itemCondition, 
-             l.status, l.location_notes as locationNotes, l.created_at as createdAt,
-             c.name as categoryName, u.full_name as sellerName, u.student_id as sellerStudentCode,
-             (SELECT image_url FROM stu_listing_db.listing_images WHERE listing_id = l.id ORDER BY display_order ASC LIMIT 1) as primaryImageUrl
-      FROM stu_listing_db.listings l
-      LEFT JOIN stu_listing_db.categories c ON l.category_id = c.id
-      LEFT JOIN stu_identity_db.users u ON l.seller_id = u.id
+    let whereClause = `
       WHERE l.status IN ('ACTIVE', 'PUBLISHED')
         AND l.status NOT IN ('TRADING', 'IN_TRANSACTION', 'RESERVED', 'PENDING_MEETUP', 'SOLD', 'HIDDEN', 'BANNED')
         AND l.id NOT IN (
@@ -553,37 +848,74 @@ app.get('/api/v1/listings', async (req, res) => {
           WHERE status IN ('ACCEPTED', 'IN_PROGRESS', 'CONFIRMED')
         )
     `;
-    const params = [];
+    const filterParams = [];
 
     if (searchTerm) {
-      query += ' AND (l.title LIKE ? OR l.description LIKE ? OR c.name LIKE ? OR l.location_notes LIKE ?)';
-      params.push(`%${searchTerm}%`, `%${searchTerm}%`, `%${searchTerm}%`, `%${searchTerm}%`);
+      whereClause += ' AND (l.title LIKE ? OR l.description LIKE ? OR c.name LIKE ? OR l.location_notes LIKE ? OR u.full_name LIKE ?)';
+      filterParams.push(`%${searchTerm}%`, `%${searchTerm}%`, `%${searchTerm}%`, `%${searchTerm}%`, `%${searchTerm}%`);
     }
 
     if (categoryId) {
-      query += ' AND l.category_id = ?';
-      params.push(categoryId);
+      whereClause += ' AND l.category_id = ?';
+      filterParams.push(Number(categoryId));
     }
 
-    query += ' ORDER BY l.id DESC LIMIT ? OFFSET ?';
-    params.push(Number(size), Number(page) * Number(size));
+    if (minPrice !== undefined && minPrice !== '' && !isNaN(Number(minPrice))) {
+      whereClause += ' AND l.price >= ?';
+      filterParams.push(Number(minPrice));
+    }
 
-    const [listings] = await pool.query(query, params);
-    const [countResult] = await pool.query(`
-      SELECT count(*) as total 
+    if (maxPrice !== undefined && maxPrice !== '' && !isNaN(Number(maxPrice))) {
+      whereClause += ' AND l.price <= ?';
+      filterParams.push(Number(maxPrice));
+    }
+
+    if (condFilter && condFilter !== 'ALL') {
+      if (condFilter === 'NEW' || condFilter === 'BRAND_NEW') {
+        whereClause += " AND l.item_condition = 'BRAND_NEW'";
+      } else if (condFilter === 'LIKE_NEW') {
+        whereClause += " AND l.item_condition = 'LIKE_NEW'";
+      } else if (condFilter === 'USED' || condFilter === 'USED_GOOD') {
+        whereClause += " AND l.item_condition IN ('USED_GOOD', 'USED_FAIR')";
+      } else {
+        whereClause += ' AND l.item_condition = ?';
+        filterParams.push(condFilter);
+      }
+    }
+
+    let orderClause = ' ORDER BY l.is_boosted DESC, l.id DESC';
+    if (sortBy === 'price_asc') orderClause = ' ORDER BY l.price ASC, l.id DESC';
+    else if (sortBy === 'price_desc') orderClause = ' ORDER BY l.price DESC, l.id DESC';
+
+    const query = `
+      SELECT l.id, l.seller_id as sellerId, l.category_id as categoryId, l.title, l.description,
+             l.price, l.item_condition as itemCondition, l.status, l.is_boosted as isBoosted,
+             l.location_notes as locationNotes, l.created_at as createdAt,
+             c.name as categoryName, u.full_name as sellerName, u.student_id as sellerStudentCode,
+             (SELECT image_url FROM stu_listing_db.listing_images WHERE listing_id = l.id ORDER BY display_order ASC LIMIT 1) as primaryImageUrl
       FROM stu_listing_db.listings l
-      WHERE l.status IN ('ACTIVE', 'PUBLISHED')
-        AND l.status NOT IN ('TRADING', 'IN_TRANSACTION', 'RESERVED', 'PENDING_MEETUP', 'SOLD', 'HIDDEN', 'BANNED')
-        AND l.id NOT IN (
-          SELECT DISTINCT listing_id FROM stu_transaction_db.transactions 
-          WHERE status IN ('ACCEPTED', 'IN_PROGRESS', 'CONFIRMED')
-        )
-    `);
+      LEFT JOIN stu_listing_db.categories c ON l.category_id = c.id
+      LEFT JOIN stu_identity_db.users u ON l.seller_id = u.id
+      ${whereClause}
+      ${orderClause}
+      LIMIT ? OFFSET ?
+    `;
 
+    const [listings] = await pool.query(query, [...filterParams, Number(size), Number(page) * Number(size)]);
+    const [countResult] = await pool.query(
+      `SELECT count(*) as total
+       FROM stu_listing_db.listings l
+       LEFT JOIN stu_listing_db.categories c ON l.category_id = c.id
+       LEFT JOIN stu_identity_db.users u ON l.seller_id = u.id
+       ${whereClause}`,
+      filterParams
+    );
+
+    const total = Number(countResult[0]?.total || 0);
     return success(res, {
       content: listings,
-      totalElements: countResult[0].total,
-      totalPages: Math.ceil(countResult[0].total / Number(size)),
+      totalElements: total,
+      totalPages: Math.ceil(total / Number(size)),
       page: Number(page),
       size: Number(size),
     });
@@ -592,16 +924,41 @@ app.get('/api/v1/listings', async (req, res) => {
   }
 });
 
+// My Listings (MUST be defined before /api/v1/listings/:id so Express does not match :id='my-listings')
+app.get('/api/v1/listings/my-listings', authenticateToken, async (req, res) => {
+  try {
+    const [listings] = await pool.query(
+      `SELECT l.*, c.name as categoryName,
+              (SELECT image_url FROM stu_listing_db.listing_images WHERE listing_id = l.id ORDER BY display_order ASC LIMIT 1) as primaryImageUrl
+       FROM stu_listing_db.listings l
+       LEFT JOIN stu_listing_db.categories c ON l.category_id = c.id
+       WHERE l.seller_id = ? ORDER BY l.id DESC`,
+      [req.user.id]
+    );
+    return success(res, { content: listings, totalElements: listings.length });
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
 // Get Single Listing Detail
 app.get('/api/v1/listings/:id', async (req, res) => {
   try {
+    const listingId = Number(req.params.id);
+    if (!Number.isInteger(listingId) || listingId <= 0) {
+      return failure(res, 'Mã bài đăng không hợp lệ', 400);
+    }
+
     const [listings] = await pool.query(
-      `SELECT l.*, c.name as categoryName, u.full_name as sellerName, u.email as sellerEmail, u.phone_number as sellerPhone
+      `SELECT l.*, c.name as categoryName,
+              u.full_name as sellerName, u.student_id as sellerStudentCode,
+              u.faculty as sellerFaculty, u.avatar_url as sellerAvatarUrl,
+              u.email as sellerEmail, u.phone_number as sellerPhone
        FROM stu_listing_db.listings l
        LEFT JOIN stu_listing_db.categories c ON l.category_id = c.id
        LEFT JOIN stu_identity_db.users u ON l.seller_id = u.id
        WHERE l.id = ?`,
-      [req.params.id]
+      [listingId]
     );
 
     if (listings.length === 0) {
@@ -613,14 +970,22 @@ app.get('/api/v1/listings/:id', async (req, res) => {
       'SELECT id, image_url as imageUrl, display_order as displayOrder, is_primary as isPrimary FROM stu_listing_db.listing_images WHERE listing_id = ? ORDER BY display_order ASC',
       [listing.id]
     );
+    const sellerStats = listing.seller_id ? await getUserStats(listing.seller_id) : null;
 
-    return success(res, { ...listing, images });
+    // Increment view_count safely
+    pool.query('UPDATE stu_listing_db.listings SET view_count = view_count + 1 WHERE id = ?', [listing.id]).catch(() => {});
+
+    return success(res, {
+      ...listing,
+      images,
+      sellerStats,
+    });
   } catch (err) {
     return failure(res, err.message, 500);
   }
 });
 
-// Create New Listing
+// Create New Listing (with validation & forbidden_keywords auto-screening)
 app.post('/api/v1/listings', authenticateToken, async (req, res) => {
   try {
     const {
@@ -628,27 +993,57 @@ app.post('/api/v1/listings', authenticateToken, async (req, res) => {
       title,
       description,
       price,
+      postType = 'SELL',
       itemCondition,
-      submitForReview,
+      submitForReview = true,
       images,
       locationNotes,
       campusLocation,
       meetupTime,
     } = req.body;
 
-    if (!title || !description || categoryId === undefined) {
-      return failure(res, 'Vui lòng cung cấp đầy đủ Tiêu đề, Danh mục và Mô tả sản phẩm');
+    const cleanTitle = (title || '').trim();
+    const cleanDesc = (description || '').trim();
+    if (!cleanTitle || !cleanDesc || categoryId === undefined || categoryId === null) {
+      return failure(res, 'Vui lòng cung cấp đầy đủ Tiêu đề, Danh mục và Mô tả sản phẩm', 400);
     }
+
+    const numPrice = Number(price);
+    if (isNaN(numPrice) || numPrice < 0) {
+      return failure(res, 'Giá bán không được âm và phải là số hợp lệ', 400);
+    }
+    if (postType === 'SELL' && numPrice <= 0) {
+      return failure(res, 'Tin đăng bán cần nhập mức giá lớn hơn 0 VNĐ (hoặc chọn hình thức Trao đổi / Tặng bạn STU)', 400);
+    }
+
+    // Automatic forbidden keywords check from stu_moderation_db
+    const [keywords] = await pool.query('SELECT keyword, severity, category FROM stu_moderation_db.forbidden_keywords WHERE is_active = 1');
+    const combinedText = `${cleanTitle} ${cleanDesc}`.toLowerCase();
+    const matchedAutoReject = keywords.find((k) => k.severity === 'AUTO_REJECT' && combinedText.includes(k.keyword.toLowerCase()));
+    if (matchedAutoReject) {
+      await recordModerationLog({
+        moderatorId: req.user.id,
+        actionType: 'AUTO_REJECT_KEYWORD',
+        targetType: 'LISTING',
+        targetId: 0,
+        reason: `Chặn tự động tin đăng chứa từ khóa cấm "${matchedAutoReject.keyword}" (${matchedAutoReject.category})`,
+      });
+      return failure(
+        res,
+        `Nội dung tin đăng vi phạm quy chế STU: chứa từ khóa bị cấm "${matchedAutoReject.keyword}". Vui lòng chỉnh sửa trước khi đăng.`,
+        400
+      );
+    }
+    const matchedFlag = keywords.find((k) => k.severity === 'FLAG_FOR_REVIEW' && combinedText.includes(k.keyword.toLowerCase()));
 
     // Map itemCondition to DB Enum
     let dbCondition = 'USED_GOOD';
-    if (itemCondition === 'NEW') dbCondition = 'BRAND_NEW';
+    if (itemCondition === 'NEW' || itemCondition === 'BRAND_NEW') dbCondition = 'BRAND_NEW';
     else if (itemCondition === 'LIKE_NEW') dbCondition = 'LIKE_NEW';
-    else if (itemCondition === 'USED') dbCondition = 'USED_GOOD';
+    else if (itemCondition === 'USED_FAIR') dbCondition = 'USED_FAIR';
+    else if (itemCondition === 'USED' || itemCondition === 'USED_GOOD') dbCondition = 'USED_GOOD';
 
-    const numPrice = Number(price) || 0;
-    // Luồng kiểm duyệt tin đăng STU:
-    // Mọi tin gửi duyệt sẽ chuyển sang PENDING_APPROVAL để Quản trị viên kiểm duyệt trước khi hiển thị công khai
+    // Mọi tin gửi duyệt sẽ chuyển sang PENDING_APPROVAL để Ban Kiểm Duyệt / Admin phê duyệt
     const status = submitForReview ? 'PENDING_APPROVAL' : 'DRAFT';
 
     let finalLocationNotes = 'Khuôn viên trường Đại học Công Nghệ Sài Gòn (STU)';
@@ -662,12 +1057,12 @@ app.post('/api/v1/listings', authenticateToken, async (req, res) => {
       `INSERT INTO stu_listing_db.listings 
        (seller_id, category_id, title, description, price, item_condition, status, location_notes)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [req.user.id, Number(categoryId), title, description, numPrice, dbCondition, status, finalLocationNotes]
+      [req.user.id, Number(categoryId), cleanTitle, cleanDesc, numPrice, dbCondition, status, finalLocationNotes]
     );
 
     const listingId = result.insertId;
 
-    // Cảnh báo kiểm toán nếu giá cao bất thường (>= 10.000.000 đ)
+    // Cảnh báo kiểm toán nếu giá cao bất thường (>= 10.000.000 đ) hoặc có từ khóa cần kiểm tra
     if (numPrice >= 10000000) {
       await recordAuditLog({
         actorId: req.user.id,
@@ -676,120 +1071,182 @@ app.post('/api/v1/listings', authenticateToken, async (req, res) => {
         action: 'ABNORMAL_PRICE_ALERT',
         targetType: 'LISTING',
         targetId: listingId,
-        details: `Cảnh báo tin đăng có mức giá bất thường (${numPrice.toLocaleString('vi-VN')} đ): "${title}" - cần Admin kiểm duyệt kỹ.`
+        details: `Cảnh báo tin đăng có mức giá bất thường (${numPrice.toLocaleString('vi-VN')} đ): "${cleanTitle}" - cần Admin kiểm duyệt kỹ.`
+      });
+    }
+    if (matchedFlag) {
+      await recordModerationLog({
+        moderatorId: req.user.id,
+        actionType: 'FLAG_KEYWORD',
+        targetType: 'LISTING',
+        targetId: listingId,
+        reason: `Tin đăng #${listingId} chứa từ khóa nhạy cảm "${matchedFlag.keyword}" cần kiểm duyệt viên chú ý.`,
       });
     }
 
-    // Thông báo cho Ban Quản trị (Admin) về tin đăng mới
-    try {
-      await pool.query(
-        `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type)
-         VALUES (1, ?, ?, 'SYSTEM')`,
-        [
-          numPrice >= 10000000 ? '⚠️ Cảnh báo tin giá cao bất thường cần duyệt' : 'Tin đăng mới cần kiểm duyệt',
-          `Sinh viên ${req.user.fullName} vừa đăng tin #${listingId} "${title}" (${numPrice.toLocaleString('vi-VN')} đ) đang chờ kiểm duyệt.`
-        ]
-      );
-    } catch (notifErr) {
-      console.warn('Notification to admin warning:', notifErr.message);
+    // Thông báo cho Ban Quản trị (Admin & Moderator) về tin đăng mới
+    for (const staffId of [1, 2]) {
+      try {
+        await pool.query(
+          `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
+           VALUES (?, ?, ?, 'SYSTEM', ?)`,
+          [
+            staffId,
+            numPrice >= 10000000
+              ? '⚠️ Cảnh báo tin giá cao bất thường cần duyệt'
+              : matchedFlag
+              ? `⚠️ Tin mới có từ khóa nhạy cảm ("${matchedFlag.keyword}")`
+              : 'Tin đăng mới cần kiểm duyệt',
+            `Sinh viên ${req.user.fullName} vừa đăng tin #${listingId} "${cleanTitle}" (${numPrice.toLocaleString('vi-VN')} đ) đang chờ kiểm duyệt.`,
+            staffId === 1 ? '/admin/listings' : '/moderator/listings',
+          ]
+        );
+      } catch (notifErr) {}
     }
 
-    // Insert Images
-    if (Array.isArray(images) && images.length > 0) {
-      for (let i = 0; i < images.length; i++) {
-        const imgUrl = images[i].previewUrl || images[i].storageKey || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80';
+    // Insert Images (never persist ephemeral blob: URLs)
+    const fallbackImg = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80';
+    const validImages = Array.isArray(images)
+      ? images
+          .map((img) => img.url || img.previewUrl || img.storageKey || '')
+          .filter((u) => u && !u.startsWith('blob:') && !u.startsWith('uploads/listings/'))
+      : [];
+
+    if (validImages.length > 0) {
+      for (let i = 0; i < validImages.length; i++) {
         await pool.query(
           `INSERT INTO stu_listing_db.listing_images (listing_id, image_url, display_order, is_primary)
            VALUES (?, ?, ?, ?)`,
-          [listingId, imgUrl, i, i === 0 ? 1 : 0]
+          [listingId, validImages[i], i, i === 0 ? 1 : 0]
         );
       }
     } else {
-      // Default placeholder if none provided
       await pool.query(
         `INSERT INTO stu_listing_db.listing_images (listing_id, image_url, display_order, is_primary)
-         VALUES (?, 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80', 0, 1)`,
-        [listingId]
+         VALUES (?, ?, 0, 1)`,
+        [listingId, fallbackImg]
       );
     }
 
-    return success(res, { id: listingId, title, status }, 'Đăng tin sản phẩm lên sàn STU thành công!', 201);
+    return success(res, { id: listingId, title: cleanTitle, status }, 'Đăng tin sản phẩm lên sàn STU thành công!', 201);
   } catch (err) {
     console.error(err);
     return failure(res, 'Lỗi khi tạo tin: ' + err.message, 500);
   }
 });
 
-// My Listings
-app.get('/api/v1/listings/my-listings', authenticateToken, async (req, res) => {
-  try {
-    const [listings] = await pool.query(
-      `SELECT l.*, c.name as categoryName,
-              (SELECT image_url FROM stu_listing_db.listing_images WHERE listing_id = l.id LIMIT 1) as primaryImageUrl
-       FROM stu_listing_db.listings l
-       LEFT JOIN stu_listing_db.categories c ON l.category_id = c.id
-       WHERE l.seller_id = ? ORDER BY l.id DESC`,
-      [req.user.id]
-    );
-    return success(res, { content: listings, totalElements: listings.length });
-  } catch (err) {
-    return failure(res, err.message, 500);
-  }
-});
-
-// Update Status (SOLD, HIDDEN, ACTIVE)
+// Update Status (SOLD, HIDDEN, ACTIVE, DRAFT) with strict ownership & moderation guard
 app.patch('/api/v1/listings/:id/status', authenticateToken, async (req, res) => {
   try {
     const { status } = req.body;
-    await pool.query(
-      'UPDATE stu_listing_db.listings SET status = ? WHERE id = ? AND seller_id = ?',
-      [status, req.params.id, req.user.id]
-    );
-    return success(res, { id: req.params.id, status }, 'Cập nhật trạng thái tin thành công');
+    const listingId = Number(req.params.id);
+    const [existing] = await pool.query('SELECT id, seller_id, status FROM stu_listing_db.listings WHERE id = ?', [listingId]);
+    if (existing.length === 0) return failure(res, 'Không tìm thấy tin đăng', 404);
+
+    const isAdmin = req.user.role === 'ADMIN' || req.user.role === 'MODERATOR';
+    if (existing[0].seller_id !== req.user.id && !isAdmin) {
+      return failure(res, 'Bạn không có quyền thay đổi trạng thái bài đăng của người khác', 403);
+    }
+
+    // Prevent seller from bypassing moderation directly from PENDING_APPROVAL/REJECTED to ACTIVE
+    if (!isAdmin && status === 'ACTIVE' && ['PENDING_APPROVAL', 'REJECTED'].includes(existing[0].status)) {
+      return failure(res, 'Tin đăng chưa được kiểm duyệt hoặc đã bị từ chối không thể tự chuyển sang Đang hiển thị.', 403);
+    }
+
+    await pool.query('UPDATE stu_listing_db.listings SET status = ? WHERE id = ?', [status, listingId]);
+    return success(res, { id: listingId, status }, 'Cập nhật trạng thái tin thành công');
   } catch (err) {
     return failure(res, err.message, 500);
   }
 });
 
-// Update Listing Details (Title, Description, Price, Status)
+// Update Listing Details (Title, Description, Price, Status) with ownership check
 app.put('/api/v1/listings/:id', authenticateToken, async (req, res) => {
   try {
-    const { title, description, price, status } = req.body;
+    const listingId = Number(req.params.id);
+    const { title, description, price, status, locationNotes } = req.body;
+
+    const [existing] = await pool.query('SELECT id, seller_id, status FROM stu_listing_db.listings WHERE id = ?', [listingId]);
+    if (existing.length === 0) return failure(res, 'Không tìm thấy tin đăng', 404);
+    const isAdmin = req.user.role === 'ADMIN';
+    if (existing[0].seller_id !== req.user.id && !isAdmin) {
+      return failure(res, 'Bạn không có quyền chỉnh sửa bài đăng của người khác', 403);
+    }
+
+    const nextStatus =
+      !isAdmin && status === 'ACTIVE' && ['PENDING_APPROVAL', 'REJECTED'].includes(existing[0].status)
+        ? existing[0].status
+        : status;
+
     await pool.query(
       `UPDATE stu_listing_db.listings 
        SET title = COALESCE(?, title),
            description = COALESCE(?, description),
            price = COALESCE(?, price),
            status = COALESCE(?, status),
+           location_notes = COALESCE(?, location_notes),
            updated_at = NOW()
-       WHERE id = ? AND seller_id = ?`,
-      [title, description, price ? Number(price) : null, status, req.params.id, req.user.id]
+       WHERE id = ?`,
+      [
+        title !== undefined ? title.trim() : null,
+        description !== undefined ? description : null,
+        price !== undefined && price !== '' ? Number(price) : null,
+        nextStatus || null,
+        locationNotes || null,
+        listingId,
+      ]
     );
-    return success(res, { id: req.params.id, title, price, status }, 'Cập nhật tin đăng thành công!');
+    return success(res, { id: listingId, title, price, status: nextStatus }, 'Cập nhật tin đăng thành công!');
   } catch (err) {
     return failure(res, err.message, 500);
   }
 });
 
-// Update Profile
+// Update Profile (persist fullName, phone, faculty, studentClass, bio, avatarUrl)
 app.put('/api/v1/users/me', authenticateToken, async (req, res) => {
   try {
-    const { fullName, phone, faculty, avatarUrl } = req.body;
+    const { fullName, phone, faculty, studentClass, bio, avatarUrl } = req.body;
     await pool.query(
-      'UPDATE stu_identity_db.users SET full_name = COALESCE(?, full_name), phone_number = COALESCE(?, phone_number) WHERE id = ?',
-      [fullName, phone, req.user.id]
+      `UPDATE stu_identity_db.users
+       SET full_name = COALESCE(?, full_name),
+           phone_number = COALESCE(?, phone_number),
+           faculty = COALESCE(?, faculty),
+           student_class = COALESCE(?, student_class),
+           bio = COALESCE(?, bio),
+           avatar_url = COALESCE(?, avatar_url)
+       WHERE id = ?`,
+      [
+        fullName || null,
+        phone !== undefined ? phone : null,
+        faculty || null,
+        studentClass || null,
+        bio !== undefined ? bio : null,
+        avatarUrl || null,
+        req.user.id,
+      ]
     );
-    return success(res, { fullName, phone }, 'Cập nhật hồ sơ sinh viên thành công!');
+    return success(
+      res,
+      { fullName, phone, faculty, studentClass, bio, avatarUrl },
+      'Cập nhật hồ sơ sinh viên thành công!'
+    );
   } catch (err) {
     return failure(res, err.message, 500);
   }
 });
 
-// Delete Listing
+// Delete Listing (verify ownership BEFORE deleting images!)
 app.delete('/api/v1/listings/:id', authenticateToken, async (req, res) => {
   try {
-    await pool.query('DELETE FROM stu_listing_db.listing_images WHERE listing_id = ?', [req.params.id]);
-    await pool.query('DELETE FROM stu_listing_db.listings WHERE id = ? AND seller_id = ?', [req.params.id, req.user.id]);
+    const listingId = Number(req.params.id);
+    const [existing] = await pool.query('SELECT id, seller_id FROM stu_listing_db.listings WHERE id = ?', [listingId]);
+    if (existing.length === 0) return failure(res, 'Không tìm thấy tin đăng', 404);
+    if (existing[0].seller_id !== req.user.id && req.user.role !== 'ADMIN') {
+      return failure(res, 'Bạn không có quyền xóa bài đăng của người khác', 403);
+    }
+
+    await pool.query('DELETE FROM stu_listing_db.listing_images WHERE listing_id = ?', [listingId]);
+    await pool.query('DELETE FROM stu_listing_db.listings WHERE id = ?', [listingId]);
     return success(res, null, 'Đã xóa tin đăng thành công');
   } catch (err) {
     return failure(res, err.message, 500);
@@ -982,6 +1439,7 @@ app.get('/api/v1/conversations/:id/messages', authenticateToken, async (req, res
       senderId: m.sender_id,
       sender: m.sender_id === req.user.id ? 'me' : 'them',
       senderName: m.senderName,
+      messageType: m.message_type || 'TEXT',
       text: m.text,
       time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       createdAt: m.created_at,
@@ -993,14 +1451,19 @@ app.get('/api/v1/conversations/:id/messages', authenticateToken, async (req, res
   }
 });
 
-// Send a message
+// Send a message (supports TEXT, IMAGE, LOCATION)
 app.post('/api/v1/conversations/:id/messages', authenticateToken, async (req, res) => {
   try {
     const convId = req.params.id;
-    const { content } = req.body;
-    if (!content || !content.trim()) {
+    const { content, messageType = 'TEXT' } = req.body;
+    if (!content || !String(content).trim()) {
       return failure(res, 'Nội dung tin nhắn không được để trống');
     }
+
+    const allowedTypes = ['TEXT', 'IMAGE', 'LOCATION'];
+    const safeType = allowedTypes.includes(String(messageType).toUpperCase())
+      ? String(messageType).toUpperCase()
+      : 'TEXT';
 
     const [convs] = await pool.query(
       `SELECT c.*, l.title as listingTitle
@@ -1015,21 +1478,23 @@ app.post('/api/v1/conversations/:id/messages', authenticateToken, async (req, re
       return failure(res, 'Bạn không có quyền gửi tin nhắn trong hội thoại này', 403);
     }
 
+    const trimmedContent = String(content).trim();
     const [result] = await pool.query(
       `INSERT INTO stu_interaction_db.messages (conversation_id, sender_id, message_type, content)
-       VALUES (?, ?, 'TEXT', ?)`,
-      [convId, req.user.id, content.trim()]
+       VALUES (?, ?, ?, ?)`,
+      [convId, req.user.id, safeType, trimmedContent]
     );
 
     await pool.query('UPDATE stu_interaction_db.conversations SET last_message_at = NOW() WHERE id = ?', [convId]);
 
     // Send notification to recipient
     const recipientId = (conv.buyer_id === req.user.id) ? conv.seller_id : conv.buyer_id;
+    const previewText = safeType === 'IMAGE' ? '[Hình ảnh đính kèm]' : trimmedContent.slice(0, 80);
     try {
       await pool.query(
         `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
          VALUES (?, 'Tin nhắn trao đổi mới từ bạn học', ?, 'MESSAGE', '/messages')`,
-        [recipientId, `${req.user.fullName} đã gửi tin nhắn: "${content.trim().slice(0, 80)}"`]
+        [recipientId, `${req.user.fullName} đã gửi tin nhắn: "${previewText}"`]
       );
     } catch (notifErr) {}
 
@@ -1039,10 +1504,32 @@ app.post('/api/v1/conversations/:id/messages', authenticateToken, async (req, re
       senderId: req.user.id,
       sender: 'me',
       senderName: req.user.fullName,
-      text: content.trim(),
+      messageType: safeType,
+      text: trimmedContent,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       createdAt: new Date().toISOString(),
     }, 'Gửi tin nhắn thành công');
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
+// Clear conversation message history (participants only)
+app.delete('/api/v1/conversations/:id/messages', authenticateToken, async (req, res) => {
+  try {
+    const convId = req.params.id;
+    const [convs] = await pool.query(
+      'SELECT buyer_id, seller_id FROM stu_interaction_db.conversations WHERE id = ?',
+      [convId]
+    );
+    if (convs.length === 0) return failure(res, 'Hội thoại không tồn tại', 404);
+    const conv = convs[0];
+    if (conv.buyer_id !== req.user.id && conv.seller_id !== req.user.id) {
+      return failure(res, 'Bạn không có quyền xóa lịch sử hội thoại này', 403);
+    }
+
+    await pool.query('DELETE FROM stu_interaction_db.messages WHERE conversation_id = ?', [convId]);
+    return success(res, { conversationId: convId }, 'Đã xóa lịch sử tin nhắn trong cuộc trò chuyện này');
   } catch (err) {
     return failure(res, err.message, 500);
   }
@@ -1052,6 +1539,19 @@ app.post('/api/v1/conversations/:id/messages', authenticateToken, async (req, re
 // 6. TRANSACTIONS & MEETUPS AT STU CAMPUS
 // ==========================================
 
+const STU_CAMPUS_KEYWORDS = [
+  'stu', '180 cao lỗ', 'cao lỗ', 'sảnh a', 'sảnh b', 'sảnh c', 'sảnh', 'thư viện', 'căn tin', 'canteen',
+  'xưởng', 'sân trường', 'sân bóng', 'cổng chính', 'cổng sau', 'khu a', 'khu b', 'khu c',
+  'tòa nhà a', 'tòa nhà b', 'tòa nhà trung tâm', 'khuôn viên', 'ghế đá'
+];
+
+function isValidStuCampusLocation(loc) {
+  if (!loc || !String(loc).trim()) return false;
+  const lower = String(loc).toLowerCase();
+  if (lower.includes('ngoài trường') || lower.includes('bên ngoài')) return false;
+  return STU_CAMPUS_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
 app.get('/api/v1/transactions', authenticateToken, async (req, res) => {
   try {
     const currentUserId = req.user.id;
@@ -1059,14 +1559,15 @@ app.get('/api/v1/transactions', authenticateToken, async (req, res) => {
       `SELECT t.*, l.title as listingTitle, l.price as listingOriginalPrice,
               (SELECT image_url FROM stu_listing_db.listing_images WHERE listing_id = l.id LIMIT 1) as listingImage,
               u1.full_name as buyerName, u1.student_id as buyerStudentCode,
-              u2.full_name as sellerName, u2.student_id as sellerStudentCode
+              u2.full_name as sellerName, u2.student_id as sellerStudentCode,
+              (SELECT COUNT(*) FROM stu_interaction_db.reviews rv WHERE rv.transaction_id = t.id AND rv.reviewer_id = ?) as hasReviewed
        FROM stu_transaction_db.transactions t
        LEFT JOIN stu_listing_db.listings l ON t.listing_id = l.id
        LEFT JOIN stu_identity_db.users u1 ON t.buyer_id = u1.id
        LEFT JOIN stu_identity_db.users u2 ON t.seller_id = u2.id
        WHERE t.buyer_id = ? OR t.seller_id = ?
        ORDER BY t.id DESC`,
-      [currentUserId, currentUserId]
+      [currentUserId, currentUserId, currentUserId]
     );
 
     const formatted = txs.map((t) => {
@@ -1078,6 +1579,7 @@ app.get('/api/v1/transactions', authenticateToken, async (req, res) => {
         ...t,
         isBuyer,
         partnerName,
+        hasReviewed: Number(t.hasReviewed || 0) > 0,
       };
     });
 
@@ -1087,39 +1589,110 @@ app.get('/api/v1/transactions', authenticateToken, async (req, res) => {
   }
 });
 
+// Transaction Timeline
+app.get('/api/v1/transactions/:id/timeline', authenticateToken, async (req, res) => {
+  try {
+    const txId = req.params.id;
+    const [txRows] = await pool.query('SELECT buyer_id, seller_id FROM stu_transaction_db.transactions WHERE id = ?', [txId]);
+    if (txRows.length === 0) return failure(res, 'Không tìm thấy giao dịch', 404);
+    const tx = txRows[0];
+    const isStaff = req.user.role === 'MODERATOR' || req.user.role === 'ADMIN';
+    if (!isStaff && tx.buyer_id !== req.user.id && tx.seller_id !== req.user.id) {
+      return failure(res, 'Bạn không có quyền xem tiến trình giao dịch này', 403);
+    }
+
+    const [timeline] = await pool.query(
+      `SELECT tl.id, tl.transaction_id as transactionId, tl.status, tl.note, tl.actor_id as actorId,
+              tl.created_at as createdAt, u.full_name as actorName, u.role as actorRole
+       FROM stu_transaction_db.transaction_timeline tl
+       LEFT JOIN stu_identity_db.users u ON tl.actor_id = u.id
+       WHERE tl.transaction_id = ?
+       ORDER BY tl.id ASC`,
+      [txId]
+    );
+    return success(res, timeline);
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
 app.patch('/api/v1/transactions/:id/status', authenticateToken, async (req, res) => {
   try {
-    const { status } = req.body;
+    const { status, cancelReason, note } = req.body;
     const txId = req.params.id;
 
-    await pool.query(
-      'UPDATE stu_transaction_db.transactions SET status = ? WHERE id = ?',
-      [status, txId]
-    );
+    const validStatuses = ['REQUESTED', 'ACCEPTED', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'DISPUTED'];
+    if (!validStatuses.includes(status)) {
+      return failure(res, 'Trạng thái giao dịch không hợp lệ', 400);
+    }
 
-    // Sync listing status:
-    // If ACCEPTED -> listing becomes TRADING (hidden from public browsing)
-    // If COMPLETED -> listing becomes SOLD
-    // If CANCELLED -> restore listing to ACTIVE
-    if (status === 'ACCEPTED') {
+    const [txRows] = await pool.query(
+      `SELECT t.*, l.title as listingTitle
+       FROM stu_transaction_db.transactions t
+       LEFT JOIN stu_listing_db.listings l ON t.listing_id = l.id
+       WHERE t.id = ?`,
+      [txId]
+    );
+    if (txRows.length === 0) return failure(res, 'Không tìm thấy giao dịch', 404);
+    const tx = txRows[0];
+
+    const isStaff = req.user.role === 'MODERATOR' || req.user.role === 'ADMIN';
+    if (!isStaff && tx.buyer_id !== req.user.id && tx.seller_id !== req.user.id) {
+      return failure(res, 'Bạn không có quyền cập nhật giao dịch này', 403);
+    }
+
+    if (status === 'CANCELLED') {
       await pool.query(
-        `UPDATE stu_listing_db.listings SET status = 'TRADING'
-         WHERE id = (SELECT listing_id FROM stu_transaction_db.transactions WHERE id = ?)`,
-        [txId]
+        'UPDATE stu_transaction_db.transactions SET status = ?, cancel_reason = ? WHERE id = ?',
+        [status, cancelReason || note || 'Sinh viên hủy lịch hẹn', txId]
       );
-    } else if (status === 'COMPLETED') {
+    } else {
       await pool.query(
-        `UPDATE stu_listing_db.listings SET status = 'SOLD'
-         WHERE id = (SELECT listing_id FROM stu_transaction_db.transactions WHERE id = ?)`,
-        [txId]
-      );
-    } else if (status === 'CANCELLED') {
-      await pool.query(
-        `UPDATE stu_listing_db.listings SET status = 'ACTIVE'
-         WHERE id = (SELECT listing_id FROM stu_transaction_db.transactions WHERE id = ?)`,
-        [txId]
+        'UPDATE stu_transaction_db.transactions SET status = ? WHERE id = ?',
+        [status, txId]
       );
     }
+
+    // Sync listing status
+    if (status === 'ACCEPTED' || status === 'CONFIRMED') {
+      await pool.query('UPDATE stu_listing_db.listings SET status = ? WHERE id = ?', ['TRADING', tx.listing_id]);
+    } else if (status === 'COMPLETED') {
+      await pool.query('UPDATE stu_listing_db.listings SET status = ? WHERE id = ?', ['SOLD', tx.listing_id]);
+    } else if (status === 'CANCELLED') {
+      await pool.query('UPDATE stu_listing_db.listings SET status = ? WHERE id = ?', ['ACTIVE', tx.listing_id]);
+    }
+
+    // Record timeline entry
+    const defaultNoteMap = {
+      ACCEPTED: `${req.user.fullName} đã đồng ý lịch hẹn gặp giao dịch tại STU`,
+      CONFIRMED: `${req.user.fullName} đã xác nhận sẵn sàng gặp trao đổi`,
+      COMPLETED: `${req.user.fullName} xác nhận đã hoàn tất trao đổi trực tiếp tại STU`,
+      CANCELLED: `${req.user.fullName} đã hủy giao dịch${cancelReason ? `: ${cancelReason}` : ''}`,
+      DISPUTED: `${req.user.fullName} đã đánh dấu tranh chấp cần Kiểm duyệt viên hỗ trợ`,
+    };
+    try {
+      await pool.query(
+        `INSERT INTO stu_transaction_db.transaction_timeline (transaction_id, status, note, actor_id)
+         VALUES (?, ?, ?, ?)`,
+        [txId, status, note || cancelReason || defaultNoteMap[status] || `Cập nhật trạng thái ${status}`, req.user.id]
+      );
+    } catch (tlErr) {
+      console.warn('Timeline insert warning:', tlErr.message);
+    }
+
+    // Notify counterpart
+    const counterpartId = req.user.id === tx.buyer_id ? tx.seller_id : tx.buyer_id;
+    try {
+      await pool.query(
+        `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
+         VALUES (?, ?, ?, 'TRANSACTION', '/transactions')`,
+        [
+          counterpartId,
+          `Cập nhật giao dịch ${tx.transaction_code}`,
+          `${defaultNoteMap[status] || `Trạng thái mới: ${status}`} cho sản phẩm "${tx.listingTitle || '#' + tx.listing_id}".`,
+        ]
+      );
+    } catch (e) {}
 
     return success(res, { id: txId, status }, 'Cập nhật trạng thái giao dịch thành công!');
   } catch (err) {
@@ -1143,14 +1716,62 @@ app.get('/api/v1/billing/packages', async (req, res) => {
 app.post('/api/v1/billing/boost', authenticateToken, async (req, res) => {
   try {
     const { listingId, packageId } = req.body;
-    const invCode = 'INV-' + Date.now().toString().slice(-6);
+    if (!listingId) {
+      return failure(res, 'Vui lòng chọn tin đăng cần đẩy nổi bật', 400);
+    }
+
+    const [listingRows] = await pool.query(
+      'SELECT id, seller_id, title, status FROM stu_listing_db.listings WHERE id = ?',
+      [listingId]
+    );
+    if (listingRows.length === 0) return failure(res, 'Không tìm thấy tin đăng cần đẩy nổi bật', 404);
+    if (listingRows[0].seller_id !== req.user.id && req.user.role !== 'ADMIN') {
+      return failure(res, 'Bạn chỉ có thể mua gói đẩy tin cho bài đăng của chính mình', 403);
+    }
+
+    const [pkgRows] = await pool.query(
+      'SELECT id, package_code, name, price, duration_days FROM stu_billing_db.fee_packages WHERE id = ? AND is_active = 1',
+      [packageId || 3]
+    );
+    if (pkgRows.length === 0) {
+      return failure(res, 'Gói dịch vụ không tồn tại hoặc đã ngừng áp dụng', 404);
+    }
+    const pkg = pkgRows[0];
+    const durationDays = Math.max(1, parseInt(pkg.duration_days, 10) || 7);
+    const amount = Number(pkg.price || 0);
+
+    const invCode = 'INV-STU-' + Date.now().toString().slice(-6);
     await pool.query(
       `INSERT INTO stu_billing_db.invoices (invoice_code, user_id, listing_id, package_id, amount, status, paid_at)
-       VALUES (?, ?, ?, ?, 15000, 'PAID', NOW())`,
-      [invCode, req.user.id, listingId || 1, packageId || 3]
+       VALUES (?, ?, ?, ?, ?, 'PAID', NOW())`,
+      [invCode, req.user.id, listingId, pkg.id, amount]
     );
-    await pool.query('UPDATE stu_listing_db.listings SET is_boosted = 1 WHERE id = ?', [listingId || 1]);
-    return success(res, { invoiceCode: invCode }, 'Kích hoạt gói đẩy tin nổi bật thành công!');
+
+    await pool.query(
+      `UPDATE stu_listing_db.listings
+       SET is_boosted = 1, boosted_until = DATE_ADD(NOW(), INTERVAL ? DAY)
+       WHERE id = ?`,
+      [durationDays, listingId]
+    );
+
+    try {
+      await pool.query(
+        `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
+         VALUES (?, 'Kích hoạt gói Đẩy tin nổi bật STU', ?, 'SYSTEM', '/my-listings')`,
+        [
+          req.user.id,
+          `Hóa đơn ${invCode}: Gói "${pkg.name}" (${amount.toLocaleString('vi-VN')} đ / ${durationDays} ngày) cho tin "${listingRows[0].title}" đã được kích hoạt.`,
+        ]
+      );
+    } catch (e) {}
+
+    return success(res, {
+      invoiceCode: invCode,
+      listingId,
+      packageName: pkg.name,
+      amount,
+      durationDays,
+    }, 'Kích hoạt gói đẩy tin nổi bật thành công!');
   } catch (err) {
     return failure(res, err.message, 500);
   }
@@ -1158,20 +1779,67 @@ app.post('/api/v1/billing/boost', authenticateToken, async (req, res) => {
 
 app.post('/api/v1/transactions', authenticateToken, async (req, res) => {
   try {
-    const { listingId, agreedPrice, meetingLocation, meetingTime } = req.body;
+    const { listingId, agreedPrice, meetingLocation, meetingTime, transactionType = 'BUY_SELL' } = req.body;
+    if (!listingId) return failure(res, 'Thiếu thông tin sản phẩm cần hẹn gặp', 400);
 
-    const [listings] = await pool.query('SELECT seller_id FROM stu_listing_db.listings WHERE id = ?', [listingId]);
-    if (listings.length === 0) return failure(res, 'Không tìm thấy sản phẩm');
+    const [listings] = await pool.query(
+      'SELECT id, seller_id, title, price, status FROM stu_listing_db.listings WHERE id = ?',
+      [listingId]
+    );
+    if (listings.length === 0) return failure(res, 'Không tìm thấy sản phẩm', 404);
+    const listing = listings[0];
 
-    const sellerId = listings[0].seller_id;
+    if (listing.seller_id === req.user.id) {
+      return failure(res, 'Bạn không thể tự tạo yêu cầu giao dịch cho tin đăng của chính mình', 400);
+    }
+
+    if (listing.status !== 'ACTIVE' && listing.status !== 'PUBLISHED') {
+      return failure(res, 'Sản phẩm này hiện không ở trạng thái sẵn sàng giao dịch', 400);
+    }
+
+    const finalLocation = (meetingLocation && String(meetingLocation).trim()) || 'Sảnh A - Tòa nhà Trung tâm STU';
+    if (!isValidStuCampusLocation(finalLocation)) {
+      return failure(
+        res,
+        'Địa điểm hẹn gặp bắt buộc phải nằm trong khuôn viên Trường ĐH Công nghệ Sài Gòn - STU (180 Cao Lỗ, Sảnh A/B/C, Thư viện, Căn tin, Xưởng thực hành...)',
+        400
+      );
+    }
+
+    const parsedPrice = agreedPrice !== undefined && agreedPrice !== '' ? Number(agreedPrice) : Number(listing.price || 0);
+    if (Number.isNaN(parsedPrice) || parsedPrice < 0) {
+      return failure(res, 'Mức giá thỏa thuận không hợp lệ', 400);
+    }
+
     const txCode = 'TX-STU-' + Date.now().toString().slice(-6);
+    const safeType = ['BUY_SELL', 'EXCHANGE', 'GIVEAWAY'].includes(transactionType) ? transactionType : 'BUY_SELL';
+    const parsedTime = meetingTime ? new Date(meetingTime) : new Date(Date.now() + 24 * 60 * 60 * 1000);
 
     const [result] = await pool.query(
       `INSERT INTO stu_transaction_db.transactions
-       (transaction_code, listing_id, buyer_id, seller_id, agreed_price, meeting_location, meeting_time, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'REQUESTED')`,
-      [txCode, listingId, req.user.id, sellerId, agreedPrice || 0, meetingLocation || 'Sảnh A - STU', meetingTime || new Date()]
+       (transaction_code, listing_id, buyer_id, seller_id, agreed_price, transaction_type, meeting_location, meeting_time, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'REQUESTED')`,
+      [txCode, listingId, req.user.id, listing.seller_id, parsedPrice, safeType, finalLocation, parsedTime]
     );
+
+    try {
+      await pool.query(
+        `INSERT INTO stu_transaction_db.transaction_timeline (transaction_id, status, note, actor_id)
+         VALUES (?, 'REQUESTED', ?, ?)`,
+        [result.insertId, `${req.user.fullName} gửi đề nghị hẹn gặp tại ${finalLocation}`, req.user.id]
+      );
+    } catch (tlErr) {}
+
+    try {
+      await pool.query(
+        `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
+         VALUES (?, 'Đề nghị hẹn gặp giao dịch mới tại STU', ?, 'TRANSACTION', '/transactions')`,
+        [
+          listing.seller_id,
+          `${req.user.fullName} muốn hẹn gặp cho món đồ "${listing.title}" tại ${finalLocation} (${parsedPrice.toLocaleString('vi-VN')} đ).`,
+        ]
+      );
+    } catch (e) {}
 
     return success(res, { id: result.insertId, transactionCode: txCode }, 'Đã gửi đề nghị hẹn gặp giao dịch tại STU!', 201);
   } catch (err) {
@@ -1254,13 +1922,43 @@ app.delete('/api/v1/notifications/:id', authenticateToken, async (req, res) => {
 // Submit Violation Report
 app.post('/api/v1/reports', authenticateToken, async (req, res) => {
   try {
-    const { targetType = 'LISTING', targetId, reason = 'SPAM', details } = req.body;
+    const { targetType = 'LISTING', targetId, reason = 'SPAM', details, evidenceImageUrl } = req.body;
+    if (!targetId) return failure(res, 'Thiếu đối tượng cần báo cáo vi phạm', 400);
+
+    // Prevent self-reporting own listing or self user
+    if (targetType === 'USER' && Number(targetId) === req.user.id) {
+      return failure(res, 'Bạn không thể tự báo cáo tài khoản của chính mình (CANNOT_REPORT_SELF)', 400);
+    }
+    if (targetType === 'LISTING') {
+      const [listingRows] = await pool.query('SELECT seller_id, title FROM stu_listing_db.listings WHERE id = ?', [targetId]);
+      if (listingRows.length === 0) return failure(res, 'Không tìm thấy tin đăng cần báo cáo', 404);
+      if (listingRows[0].seller_id === req.user.id) {
+        return failure(res, 'Bạn không thể tự báo cáo tin đăng của chính mình (CANNOT_REPORT_SELF)', 400);
+      }
+    }
+
+    const allowedReasons = ['SPAM', 'PROHIBITED_GOODS', 'FRAUD_SCAM', 'OFFENSIVE_CONTENT', 'INAPPROPRIATE_BEHAVIOR', 'OTHER'];
+    const safeReason = allowedReasons.includes(reason) ? reason : 'OTHER';
+
     const [result] = await pool.query(
-      `INSERT INTO stu_moderation_db.reports 
-       (reporter_id, target_type, target_id, reason, details, status)
-       VALUES (?, ?, ?, ?, ?, 'PENDING')`,
-      [req.user.id, targetType, targetId, reason, details || 'Báo cáo từ sinh viên STU']
+      `INSERT INTO stu_moderation_db.reports
+       (reporter_id, target_type, target_id, reason, details, evidence_image_url, status)
+       VALUES (?, ?, ?, ?, ?, ?, 'PENDING')`,
+      [req.user.id, targetType, targetId, safeReason, details || 'Báo cáo từ sinh viên STU', evidenceImageUrl || null]
     );
+
+    // Notify moderators
+    try {
+      const [mods] = await pool.query("SELECT id FROM stu_identity_db.users WHERE role IN ('MODERATOR', 'ADMIN') AND status = 'ACTIVE'");
+      for (const m of mods) {
+        await pool.query(
+          `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
+           VALUES (?, 'Có báo cáo vi phạm mới cần xử lý', ?, 'WARNING', '/moderator/reports')`,
+          [m.id, `${req.user.fullName} vừa báo cáo ${targetType} #${targetId} với lý do ${safeReason}.`]
+        );
+      }
+    } catch (e) {}
+
     return success(res, { id: result.insertId }, 'Đã gửi báo cáo vi phạm đến Ban Kiểm Duyệt STU!', 201);
   } catch (err) {
     return failure(res, err.message, 500);
@@ -1272,11 +1970,15 @@ app.get('/api/v1/moderation/reports', authenticateToken, requireRole('MODERATOR'
   try {
     const [rows] = await pool.query(`
       SELECT r.*, u.full_name as reporterName, u.student_id as reporterStudentCode,
-             l.title as listingTitle
+             l.title as listingTitle, l.seller_id as listingSellerId,
+             su.full_name as targetUserName, su.student_id as targetUserStudentCode,
+             mu.full_name as moderatorName
       FROM stu_moderation_db.reports r
       LEFT JOIN stu_identity_db.users u ON r.reporter_id = u.id
       LEFT JOIN stu_listing_db.listings l ON r.target_type = 'LISTING' AND r.target_id = l.id
-      ORDER BY r.id DESC
+      LEFT JOIN stu_identity_db.users su ON (r.target_type = 'USER' AND r.target_id = su.id) OR (r.target_type = 'LISTING' AND l.seller_id = su.id)
+      LEFT JOIN stu_identity_db.users mu ON r.assigned_moderator_id = mu.id
+      ORDER BY CASE WHEN r.status = 'PENDING' THEN 0 WHEN r.status = 'INVESTIGATING' THEN 1 ELSE 2 END ASC, r.id DESC
     `);
     return success(res, rows);
   } catch (err) {
@@ -1284,35 +1986,153 @@ app.get('/api/v1/moderation/reports', authenticateToken, requireRole('MODERATOR'
   }
 });
 
-// Moderator: Resolve Report
+// Moderator: Resolve Report with full enforcement (remove listing / warn / ban / forward CTSV)
 app.patch('/api/v1/moderation/reports/:id', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
   try {
-    const { status, resolutionAction } = req.body;
+    const reportId = req.params.id;
+    const { status = 'RESOLVED', resolutionAction = 'WARNING_SENT', resolutionNotes = '', forwardToCtsv = false } = req.body;
+
+    const [repRows] = await pool.query('SELECT * FROM stu_moderation_db.reports WHERE id = ?', [reportId]);
+    if (repRows.length === 0) return failure(res, 'Không tìm thấy hồ sơ báo cáo vi phạm', 404);
+    const report = repRows[0];
+
+    const validActions = ['NO_ACTION', 'WARNING_SENT', 'CONTENT_REMOVED', 'USER_TEMPORARILY_BANNED', 'USER_PERMANENTLY_BANNED'];
+    const dbAction = validActions.includes(resolutionAction)
+      ? resolutionAction
+      : (resolutionAction === 'FORWARDED_CTSV' ? 'WARNING_SENT' : 'WARNING_SENT');
+
+    const finalNotes = (resolutionAction === 'FORWARDED_CTSV' || forwardToCtsv)
+      ? `[Chuyển hồ sơ Phòng Công tác Sinh viên STU] ${resolutionNotes || 'Vi phạm nghiêm trọng cần Phòng CTSV xác minh.'}`
+      : (resolutionNotes || `Đã xử lý bởi ${req.user.fullName}`);
+
     await pool.query(
-      `UPDATE stu_moderation_db.reports 
-       SET status = ?, resolution_action = ?, resolved_at = NOW() 
+      `UPDATE stu_moderation_db.reports
+       SET status = ?, assigned_moderator_id = ?, resolution_action = ?, resolution_notes = ?, resolved_at = NOW()
        WHERE id = ?`,
-      [status || 'RESOLVED', resolutionAction || 'WARNING_SENT', req.params.id]
+      [status, req.user.id, dbAction, finalNotes, reportId]
     );
-    return success(res, null, 'Đã xử lý báo cáo vi phạm thành công!');
+
+    // Find offending user ID
+    let offendingUserId = null;
+    if (report.target_type === 'LISTING') {
+      const [lRows] = await pool.query('SELECT seller_id, title FROM stu_listing_db.listings WHERE id = ?', [report.target_id]);
+      if (lRows.length > 0) offendingUserId = lRows[0].seller_id;
+    } else if (report.target_type === 'USER') {
+      offendingUserId = report.target_id;
+    }
+
+    // Execute enforcement actions
+    if (dbAction === 'CONTENT_REMOVED' && report.target_type === 'LISTING') {
+      await pool.query("UPDATE stu_listing_db.listings SET status = 'HIDDEN' WHERE id = ?", [report.target_id]);
+    }
+
+    if (offendingUserId && (dbAction === 'WARNING_SENT' || dbAction === 'USER_TEMPORARILY_BANNED' || dbAction === 'USER_PERMANENTLY_BANNED')) {
+      const penaltyType = dbAction === 'USER_PERMANENTLY_BANNED'
+        ? 'PERMANENT_BAN'
+        : dbAction === 'USER_TEMPORARILY_BANNED'
+        ? 'TEMPORARY_BAN'
+        : 'WARNING';
+      const durationDays = penaltyType === 'TEMPORARY_BAN' ? 7 : null;
+      const expiresAt = penaltyType === 'TEMPORARY_BAN' ? new Date(Date.now() + 7 * 86400000) : null;
+
+      await pool.query(
+        `INSERT INTO stu_moderation_db.penalties (user_id, report_id, penalty_type, reason, duration_days, issued_by, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [offendingUserId, reportId, penaltyType, finalNotes.slice(0, 250), durationDays, req.user.id, expiresAt]
+      );
+
+      if (penaltyType === 'TEMPORARY_BAN' || penaltyType === 'PERMANENT_BAN') {
+        await pool.query("UPDATE stu_identity_db.users SET status = 'LOCKED' WHERE id = ?", [offendingUserId]);
+        await pool.query("UPDATE stu_listing_db.listings SET status = 'HIDDEN' WHERE seller_id = ? AND status = 'ACTIVE'", [offendingUserId]);
+      }
+
+      try {
+        await pool.query(
+          `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
+           VALUES (?, ?, ?, 'WARNING', '/profile')`,
+          [
+            offendingUserId,
+            penaltyType === 'WARNING' ? 'Cảnh cáo vi phạm từ Ban Kiểm Duyệt STU' : 'Tài khoản bị hạn chế do vi phạm quy chế STU',
+            finalNotes,
+          ]
+        );
+      } catch (e) {}
+    }
+
+    // Notify reporter
+    try {
+      await pool.query(
+        `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
+         VALUES (?, 'Báo cáo vi phạm của bạn đã được xử lý', ?, 'SYSTEM', '/notifications')`,
+        [report.reporter_id, `Ban Kiểm Duyệt STU đã xử lý báo cáo #${reportId} (${status}). Ghi chú: ${finalNotes}`]
+      );
+    } catch (e) {}
+
+    const logAction = resolutionAction === 'FORWARDED_CTSV' ? 'FORWARD_CTSV' : `RESOLVE_REPORT_${dbAction}`;
+    await recordModerationLog({
+      moderatorId: req.user.id,
+      actionType: logAction,
+      targetType: report.target_type,
+      targetId: report.target_id,
+      reason: `Báo cáo #${reportId}: ${finalNotes}`,
+    });
+    await recordAuditLog({
+      actorId: req.user.id,
+      actorName: req.user.fullName,
+      actorRole: req.user.role,
+      action: logAction,
+      targetType: 'REPORT',
+      targetId: reportId,
+      details: `${req.user.fullName} xử lý báo cáo #${reportId} (${status} / ${resolutionAction}): ${finalNotes}`,
+    });
+
+    return success(res, { id: reportId, status, resolutionAction: dbAction }, 'Đã xử lý báo cáo vi phạm thành công!');
   } catch (err) {
     return failure(res, err.message, 500);
   }
 });
 
-// Submit Transaction Review
+// Submit Transaction Review (strictly requires COMPLETED & participant & 1 review per transaction)
 app.post('/api/v1/transactions/:id/reviews', authenticateToken, async (req, res) => {
   try {
     const { rating, comment } = req.body;
-    const [txs] = await pool.query('SELECT seller_id, buyer_id FROM stu_transaction_db.transactions WHERE id = ?', [req.params.id]);
-    const sellerId = txs.length > 0 ? txs[0].seller_id : 3;
-    const revieweeId = txs.length > 0 && req.user.id === txs[0].buyer_id ? txs[0].seller_id : (txs[0]?.buyer_id || 4);
-
-    await pool.query(
-      `INSERT INTO stu_interaction_db.reviews (reviewer_id, reviewee_id, transaction_id, rating, comment)
-       VALUES (?, ?, ?, ?, ?)`,
-      [req.user.id, revieweeId, req.params.id, Math.min(5, Math.max(1, Number(rating) || 5)), comment || 'Đồ dùng rất tốt, đúng mô tả!']
+    const [txs] = await pool.query(
+      'SELECT id, seller_id, buyer_id, status FROM stu_transaction_db.transactions WHERE id = ?',
+      [req.params.id]
     );
+    if (txs.length === 0) return failure(res, 'Không tìm thấy giao dịch cần đánh giá', 404);
+    const tx = txs[0];
+
+    if (req.user.id !== tx.buyer_id && req.user.id !== tx.seller_id) {
+      return failure(res, 'Bạn không phải thành viên của giao dịch này', 403);
+    }
+    if (tx.status !== 'COMPLETED') {
+      return failure(res, 'Chỉ có thể gửi đánh giá sau khi giao dịch đã hoàn tất (COMPLETED)', 400);
+    }
+
+    const revieweeId = req.user.id === tx.buyer_id ? tx.seller_id : tx.buyer_id;
+
+    try {
+      await pool.query(
+        `INSERT INTO stu_interaction_db.reviews (reviewer_id, reviewee_id, transaction_id, rating, comment)
+         VALUES (?, ?, ?, ?, ?)`,
+        [req.user.id, revieweeId, req.params.id, Math.min(5, Math.max(1, Number(rating) || 5)), comment || 'Đồ dùng đúng mô tả, giao dịch nhanh gọn tại STU!']
+      );
+    } catch (dupErr) {
+      if (dupErr.code === 'ER_DUP_ENTRY') {
+        return failure(res, 'Bạn đã gửi đánh giá cho giao dịch này trước đó rồi', 400);
+      }
+      throw dupErr;
+    }
+
+    try {
+      await pool.query(
+        `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
+         VALUES (?, 'Bạn nhận được đánh giá mới từ bạn học STU', ?, 'SYSTEM', '/profile')`,
+        [revieweeId, `${req.user.fullName} đã đánh giá ${Math.min(5, Math.max(1, Number(rating) || 5))}★ cho giao dịch vừa hoàn tất.`]
+      );
+    } catch (e) {}
+
     return success(res, null, 'Cảm ơn bạn đã gửi đánh giá đối tác sinh viên STU!', 201);
   } catch (err) {
     return failure(res, err.message, 500);
@@ -1323,17 +2143,73 @@ app.post('/api/v1/transactions/:id/reviews', authenticateToken, async (req, res)
 // 8. MODERATOR ENDPOINTS (RBAC PROTECTED)
 // ==========================================
 
+// Moderator Real-Time Stats KPI
+app.get('/api/v1/moderation/stats', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
+  try {
+    const [verifRows] = await pool.query(`
+      SELECT
+        SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) as pendingVerifications,
+        SUM(CASE WHEN status IN ('APPROVED', 'VERIFIED') THEN 1 ELSE 0 END) as approvedVerifications
+      FROM stu_identity_db.user_verifications
+    `);
+    const [listingRows] = await pool.query(`
+      SELECT
+        SUM(CASE WHEN status = 'PENDING_APPROVAL' THEN 1 ELSE 0 END) as pendingListings,
+        SUM(CASE WHEN price >= 10000000 AND status IN ('PENDING_APPROVAL', 'ACTIVE') THEN 1 ELSE 0 END) as abnormalPriceListings
+      FROM stu_listing_db.listings
+    `);
+    const [reportRows] = await pool.query(`
+      SELECT
+        SUM(CASE WHEN status IN ('PENDING', 'INVESTIGATING') THEN 1 ELSE 0 END) as pendingReports,
+        SUM(CASE WHEN status = 'RESOLVED' THEN 1 ELSE 0 END) as resolvedReports
+      FROM stu_moderation_db.reports
+    `);
+    const [kwRows] = await pool.query(`
+      SELECT COUNT(*) as totalKeywords, SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) as activeKeywords
+      FROM stu_moderation_db.forbidden_keywords
+    `);
+    const [txRows] = await pool.query(`
+      SELECT
+        COUNT(*) as totalTransactions,
+        SUM(CASE WHEN status IN ('REQUESTED', 'ACCEPTED', 'CONFIRMED') THEN 1 ELSE 0 END) as activeTransactions,
+        SUM(CASE WHEN status = 'DISPUTED' THEN 1 ELSE 0 END) as disputedTransactions,
+        SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) as completedTransactions
+      FROM stu_transaction_db.transactions
+    `);
+    const [logRows] = await pool.query('SELECT COUNT(*) as totalModerationLogs FROM stu_moderation_db.moderation_audit_logs');
+
+    return success(res, {
+      pendingVerifications: Number(verifRows[0]?.pendingVerifications || 0),
+      approvedVerifications: Number(verifRows[0]?.approvedVerifications || 0),
+      pendingListings: Number(listingRows[0]?.pendingListings || 0),
+      abnormalPriceListings: Number(listingRows[0]?.abnormalPriceListings || 0),
+      pendingReports: Number(reportRows[0]?.pendingReports || 0),
+      resolvedReports: Number(reportRows[0]?.resolvedReports || 0),
+      totalKeywords: Number(kwRows[0]?.totalKeywords || 0),
+      activeKeywords: Number(kwRows[0]?.activeKeywords || 0),
+      totalTransactions: Number(txRows[0]?.totalTransactions || 0),
+      activeTransactions: Number(txRows[0]?.activeTransactions || 0),
+      disputedTransactions: Number(txRows[0]?.disputedTransactions || 0),
+      completedTransactions: Number(txRows[0]?.completedTransactions || 0),
+      totalModerationLogs: Number(logRows[0]?.totalModerationLogs || 0),
+    });
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
 // Get pending student verifications
 app.get('/api/v1/students/verifications', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
   try {
     const [rows] = await pool.query(`
       SELECT v.id, v.user_id as userId, v.student_card_image_url as evidenceReference,
-             v.status, v.created_at as createdAt,
-             u.full_name as fullName, u.student_id as studentCode, u.email,
+             v.status, v.rejection_reason as rejectionReason, v.verified_at as verifiedAt,
+             v.created_at as createdAt,
+             u.full_name as fullName, u.student_id as studentCode, u.email, u.faculty,
              'MANUAL_REVIEW' as method
       FROM stu_identity_db.user_verifications v
       JOIN stu_identity_db.users u ON v.user_id = u.id
-      ORDER BY v.id DESC
+      ORDER BY CASE WHEN v.status = 'PENDING' THEN 0 ELSE 1 END ASC, v.id DESC
     `);
     return success(res, rows);
   } catch (err) {
@@ -1345,11 +2221,292 @@ app.get('/api/v1/students/verifications', authenticateToken, requireRole('MODERA
 app.patch('/api/v1/students/verifications/:id/review', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
   try {
     const { status, note } = req.body;
-    await pool.query(
-      'UPDATE stu_identity_db.user_verifications SET status = ? WHERE id = ?',
-      [status, req.params.id]
+    const verifId = req.params.id;
+    const [vRows] = await pool.query(
+      `SELECT v.*, u.full_name, u.student_id FROM stu_identity_db.user_verifications v
+       JOIN stu_identity_db.users u ON v.user_id = u.id WHERE v.id = ?`,
+      [verifId]
     );
-    return success(res, { id: req.params.id, status, note }, 'Đã xử lý hồ sơ xác minh thành công!');
+    if (vRows.length === 0) return failure(res, 'Không tìm thấy hồ sơ xác minh', 404);
+    const v = vRows[0];
+
+    const normalizedStatus = status === 'VERIFIED' ? 'APPROVED' : status;
+    await pool.query(
+      `UPDATE stu_identity_db.user_verifications
+       SET status = ?, rejection_reason = ?, verified_by = ?, verified_at = NOW()
+       WHERE id = ?`,
+      [normalizedStatus, normalizedStatus === 'REJECTED' ? (note || 'Ảnh thẻ sinh viên chưa rõ nét') : null, req.user.id, verifId]
+    );
+
+    try {
+      await pool.query(
+        `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
+         VALUES (?, ?, ?, 'VERIFICATION', '/profile')`,
+        [
+          v.user_id,
+          normalizedStatus === 'APPROVED' ? 'Xác thực thẻ sinh viên STU thành công' : 'Hồ sơ xác minh thẻ sinh viên bị từ chối',
+          normalizedStatus === 'APPROVED'
+            ? `Hồ sơ xác minh MSSV ${v.student_id} của bạn đã được Ban Kiểm Duyệt STU phê duyệt. Bạn đã có huy hiệu "SV STU Đã xác minh".`
+            : `Hồ sơ xác minh bị từ chối.${note ? ` Lý do: ${note}` : ' Vui lòng chụp rõ mặt trước thẻ sinh viên STU và gửi lại.'}`,
+        ]
+      );
+    } catch (e) {}
+
+    await recordModerationLog({
+      moderatorId: req.user.id,
+      actionType: normalizedStatus === 'APPROVED' ? 'VERIFY_STUDENT' : 'REJECT_VERIFICATION',
+      targetType: 'USER',
+      targetId: v.user_id,
+      reason: note || `Duyệt hồ sơ thẻ sinh viên ${v.full_name} (${v.student_id}) -> ${normalizedStatus}`,
+    });
+    await recordAuditLog({
+      actorId: req.user.id,
+      actorName: req.user.fullName,
+      actorRole: req.user.role,
+      action: normalizedStatus === 'APPROVED' ? 'VERIFY_STUDENT' : 'REJECT_VERIFICATION',
+      targetType: 'USER_VERIFICATION',
+      targetId: verifId,
+      details: `${req.user.fullName} cập nhật hồ sơ xác minh SV ${v.full_name} (${v.student_id}) thành ${normalizedStatus}${note ? `: ${note}` : ''}`,
+    });
+
+    return success(res, { id: verifId, status: normalizedStatus, note }, 'Đã xử lý hồ sơ xác minh thành công!');
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
+// Moderator: Forbidden Keywords CRUD (Bộ lọc từ khóa cấm STU)
+app.get('/api/v1/moderation/keywords', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
+  try {
+    const [rows] = await pool.query(`
+      SELECT id, keyword, category, severity, is_active as isActive, created_at as createdAt
+      FROM stu_moderation_db.forbidden_keywords
+      ORDER BY is_active DESC, id DESC
+    `);
+    return success(res, rows);
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
+app.post('/api/v1/moderation/keywords', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
+  try {
+    const { keyword, category = 'PROHIBITED_ITEM', severity = 'FLAG_FOR_REVIEW', isActive = true } = req.body;
+    if (!keyword || !String(keyword).trim()) {
+      return failure(res, 'Từ khóa cấm không được để trống', 400);
+    }
+    const cleanKw = String(keyword).trim().toLowerCase();
+    const safeSeverity = severity === 'AUTO_REJECT' ? 'AUTO_REJECT' : 'FLAG_FOR_REVIEW';
+
+    try {
+      const [result] = await pool.query(
+        `INSERT INTO stu_moderation_db.forbidden_keywords (keyword, category, severity, is_active)
+         VALUES (?, ?, ?, ?)`,
+        [cleanKw, category || 'PROHIBITED_ITEM', safeSeverity, isActive ? 1 : 0]
+      );
+      await recordModerationLog({
+        moderatorId: req.user.id,
+        actionType: 'ADD_FORBIDDEN_KEYWORD',
+        targetType: 'KEYWORD',
+        targetId: result.insertId,
+        reason: `Thêm từ khóa cấm "${cleanKw}" (${safeSeverity})`,
+      });
+      return success(res, { id: result.insertId, keyword: cleanKw, category, severity: safeSeverity, isActive: isActive ? 1 : 0 }, 'Đã thêm từ khóa cấm vào bộ lọc STU!', 201);
+    } catch (dupErr) {
+      if (dupErr.code === 'ER_DUP_ENTRY') {
+        return failure(res, `Từ khóa "${cleanKw}" đã tồn tại trong danh sách bộ lọc`, 409);
+      }
+      throw dupErr;
+    }
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
+app.put('/api/v1/moderation/keywords/:id', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
+  try {
+    const kwId = req.params.id;
+    const { keyword, category, severity, isActive } = req.body;
+    const [existing] = await pool.query('SELECT * FROM stu_moderation_db.forbidden_keywords WHERE id = ?', [kwId]);
+    if (existing.length === 0) return failure(res, 'Không tìm thấy từ khóa cần cập nhật', 404);
+    const cur = existing[0];
+
+    const nextKw = keyword !== undefined ? String(keyword).trim().toLowerCase() : cur.keyword;
+    const nextCat = category !== undefined ? category : cur.category;
+    const nextSev = severity !== undefined ? (severity === 'AUTO_REJECT' ? 'AUTO_REJECT' : 'FLAG_FOR_REVIEW') : cur.severity;
+    const nextAct = isActive !== undefined ? (isActive ? 1 : 0) : cur.is_active;
+
+    await pool.query(
+      `UPDATE stu_moderation_db.forbidden_keywords
+       SET keyword = ?, category = ?, severity = ?, is_active = ?
+       WHERE id = ?`,
+      [nextKw, nextCat, nextSev, nextAct, kwId]
+    );
+
+    await recordModerationLog({
+      moderatorId: req.user.id,
+      actionType: 'UPDATE_FORBIDDEN_KEYWORD',
+      targetType: 'KEYWORD',
+      targetId: kwId,
+      reason: `Cập nhật từ khóa "${nextKw}" (${nextSev}, active=${nextAct})`,
+    });
+
+    return success(res, { id: kwId, keyword: nextKw, category: nextCat, severity: nextSev, isActive: nextAct }, 'Cập nhật từ khóa cấm thành công!');
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
+app.delete('/api/v1/moderation/keywords/:id', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
+  try {
+    const kwId = req.params.id;
+    const [existing] = await pool.query('SELECT keyword FROM stu_moderation_db.forbidden_keywords WHERE id = ?', [kwId]);
+    if (existing.length === 0) return failure(res, 'Không tìm thấy từ khóa cần xóa', 404);
+
+    await pool.query('DELETE FROM stu_moderation_db.forbidden_keywords WHERE id = ?', [kwId]);
+    await recordModerationLog({
+      moderatorId: req.user.id,
+      actionType: 'DELETE_FORBIDDEN_KEYWORD',
+      targetType: 'KEYWORD',
+      targetId: kwId,
+      reason: `Xóa từ khóa cấm "${existing[0].keyword}" khỏi bộ lọc`,
+    });
+
+    return success(res, { id: kwId }, 'Đã xóa từ khóa khỏi bộ lọc STU!');
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
+// Moderator: Audit Logs (Nhật ký kiểm duyệt nội bộ)
+app.get('/api/v1/moderation/audit-logs', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
+  try {
+    const { actionType } = req.query;
+    let sql = `
+      SELECT m.id, m.moderator_id as moderatorId, u.full_name as moderatorName, u.student_id as moderatorCode, u.role as moderatorRole,
+             m.action_type as actionType, m.target_type as targetType, m.target_id as targetId,
+             m.reason, m.created_at as createdAt
+      FROM stu_moderation_db.moderation_audit_logs m
+      LEFT JOIN stu_identity_db.users u ON m.moderator_id = u.id
+      WHERE 1=1
+    `;
+    const params = [];
+    if (actionType && actionType !== 'ALL') {
+      sql += ' AND m.action_type = ?';
+      params.push(actionType);
+    }
+    sql += ' ORDER BY m.id DESC LIMIT 200';
+    const [rows] = await pool.query(sql, params);
+    return success(res, rows);
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
+// Moderator: Transactions Supervision (Kiểm duyệt giao dịch STU)
+app.get('/api/v1/moderation/transactions', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
+  try {
+    const { status } = req.query;
+    let sql = `
+      SELECT t.*, l.title as listingTitle, l.price as listingOriginalPrice, l.status as listingStatus,
+             (SELECT image_url FROM stu_listing_db.listing_images WHERE listing_id = l.id LIMIT 1) as listingImage,
+             u1.full_name as buyerName, u1.student_id as buyerStudentCode, u1.email as buyerEmail,
+             u2.full_name as sellerName, u2.student_id as sellerStudentCode, u2.email as sellerEmail
+      FROM stu_transaction_db.transactions t
+      LEFT JOIN stu_listing_db.listings l ON t.listing_id = l.id
+      LEFT JOIN stu_identity_db.users u1 ON t.buyer_id = u1.id
+      LEFT JOIN stu_identity_db.users u2 ON t.seller_id = u2.id
+      WHERE 1=1
+    `;
+    const params = [];
+    if (status && status !== 'ALL') {
+      sql += ' AND t.status = ?';
+      params.push(status);
+    }
+    sql += ` ORDER BY
+      CASE WHEN t.status = 'DISPUTED' THEN 0
+           WHEN t.status = 'REQUESTED' THEN 1
+           WHEN t.status = 'ACCEPTED' THEN 2
+           ELSE 3 END ASC, t.id DESC`;
+    const [rows] = await pool.query(sql, params);
+    return success(res, rows);
+  } catch (err) {
+    return failure(res, err.message, 500);
+  }
+});
+
+app.patch('/api/v1/moderation/transactions/:id', authenticateToken, requireRole('MODERATOR', 'ADMIN'), async (req, res) => {
+  try {
+    const txId = req.params.id;
+    const { status, reason } = req.body;
+    const allowedModStatuses = ['ACCEPTED', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'DISPUTED'];
+    if (!allowedModStatuses.includes(status)) {
+      return failure(res, 'Trạng thái kiểm duyệt giao dịch không hợp lệ', 400);
+    }
+
+    const [txRows] = await pool.query(
+      `SELECT t.*, l.title as listingTitle
+       FROM stu_transaction_db.transactions t
+       LEFT JOIN stu_listing_db.listings l ON t.listing_id = l.id
+       WHERE t.id = ?`,
+      [txId]
+    );
+    if (txRows.length === 0) return failure(res, 'Không tìm thấy giao dịch', 404);
+    const tx = txRows[0];
+
+    const finalReason = reason || `Kiểm duyệt viên ${req.user.fullName} chuyển trạng thái sang ${status}`;
+    if (status === 'CANCELLED') {
+      await pool.query(
+        'UPDATE stu_transaction_db.transactions SET status = ?, cancel_reason = ? WHERE id = ?',
+        [status, finalReason, txId]
+      );
+      await pool.query("UPDATE stu_listing_db.listings SET status = 'ACTIVE' WHERE id = ?", [tx.listing_id]);
+    } else {
+      await pool.query('UPDATE stu_transaction_db.transactions SET status = ? WHERE id = ?', [status, txId]);
+      if (status === 'COMPLETED') {
+        await pool.query("UPDATE stu_listing_db.listings SET status = 'SOLD' WHERE id = ?", [tx.listing_id]);
+      }
+    }
+
+    await pool.query(
+      `INSERT INTO stu_transaction_db.transaction_timeline (transaction_id, status, note, actor_id)
+       VALUES (?, ?, ?, ?)`,
+      [txId, status, `[Kiểm duyệt STU] ${finalReason}`, req.user.id]
+    );
+
+    // Notify both buyer & seller
+    for (const uid of [tx.buyer_id, tx.seller_id]) {
+      try {
+        await pool.query(
+          `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
+           VALUES (?, ?, ?, 'TRANSACTION', '/transactions')`,
+          [
+            uid,
+            `Ban Kiểm Duyệt STU cập nhật giao dịch ${tx.transaction_code}`,
+            `Giao dịch cho "${tx.listingTitle || '#' + tx.listing_id}" được cập nhật trạng thái ${status}. Lý do: ${finalReason}`,
+          ]
+        );
+      } catch (e) {}
+    }
+
+    await recordModerationLog({
+      moderatorId: req.user.id,
+      actionType: `MODERATE_TRANSACTION_${status}`,
+      targetType: 'TRANSACTION',
+      targetId: txId,
+      reason: finalReason,
+    });
+    await recordAuditLog({
+      actorId: req.user.id,
+      actorName: req.user.fullName,
+      actorRole: req.user.role,
+      action: `MODERATE_TRANSACTION_${status}`,
+      targetType: 'TRANSACTION',
+      targetId: txId,
+      details: `${req.user.fullName} kiểm duyệt giao dịch ${tx.transaction_code} -> ${status}: ${finalReason}`,
+    });
+
+    return success(res, { id: txId, status }, 'Đã cập nhật kết quả kiểm duyệt giao dịch!');
   } catch (err) {
     return failure(res, err.message, 500);
   }
@@ -1406,13 +2563,21 @@ app.patch(['/api/v1/moderation/listings/:id', '/api/v1/admin/listings/:id'], aut
 
     await pool.query('UPDATE stu_listing_db.listings SET status = ? WHERE id = ?', [status, listingId]);
 
-    // Record audit log
+    // Record audit log & moderation audit log
     const actionName = status === 'ACTIVE' ? 'APPROVE_LISTING' : (status === 'REJECTED' ? 'REJECT_LISTING' : 'UPDATE_LISTING_STATUS');
     const actionDesc = status === 'ACTIVE'
       ? `Phê duyệt hiển thị tin đăng #${listingId}: "${listing.title}" (${Number(listing.price).toLocaleString('vi-VN')} đ)`
       : status === 'REJECTED'
       ? `Từ chối tin đăng #${listingId}: "${listing.title}"${reason ? ` - Lý do: ${reason}` : ''}`
       : `Chuyển trạng thái tin đăng #${listingId} thành ${status}`;
+
+    await recordModerationLog({
+      moderatorId: req.user.id,
+      actionType: actionName,
+      targetType: 'LISTING',
+      targetId: listingId,
+      reason: actionDesc,
+    });
 
     await recordAuditLog({
       actorId: req.user.id,
@@ -1432,14 +2597,14 @@ app.patch(['/api/v1/moderation/listings/:id', '/api/v1/admin/listings/:id'], aut
         ? 'Tin đăng bị từ chối kiểm duyệt' 
         : 'Trạng thái tin đăng đã cập nhật';
       const notifBody = status === 'ACTIVE'
-        ? `Tin đăng "${listing.title}" đã được Quản trị viên duyệt và đang hiển thị công khai trên sàn STU.`
+        ? `Tin đăng "${listing.title}" đã được Ban Kiểm Duyệt STU duyệt và đang hiển thị công khai trên sàn.`
         : status === 'REJECTED'
         ? `Tin đăng "${listing.title}" đã bị từ chối kiểm duyệt.${reason ? ` Lý do: ${reason}` : ''}`
         : `Tin đăng "${listing.title}" vừa được cập nhật sang trạng thái ${status}.`;
 
       await pool.query(
-        'INSERT INTO stu_interaction_db.notifications (user_id, title, content, type) VALUES (?, ?, ?, ?)',
-        [listing.seller_id, notifTitle, notifBody, status === 'REJECTED' ? 'WARNING' : 'SYSTEM']
+        'INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url) VALUES (?, ?, ?, ?, ?)',
+        [listing.seller_id, notifTitle, notifBody, status === 'REJECTED' ? 'WARNING' : 'SYSTEM', '/my-listings']
       );
     } catch (notifErr) {
       console.warn('Seller notification warning:', notifErr.message);
@@ -1833,7 +2998,7 @@ app.get('/api/v1/admin/analytics/details', authenticateToken, requireRole('ADMIN
 
     const [verifs] = await pool.query(`
       SELECT 
-        SUM(CASE WHEN status = 'VERIFIED' THEN 1 ELSE 0 END) as verifiedCount,
+        SUM(CASE WHEN status IN ('VERIFIED', 'APPROVED') THEN 1 ELSE 0 END) as verifiedCount,
         SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) as pendingCount,
         SUM(CASE WHEN status = 'REJECTED' THEN 1 ELSE 0 END) as rejectedCount
       FROM stu_identity_db.user_verifications
@@ -1843,6 +3008,7 @@ app.get('/api/v1/admin/analytics/details', authenticateToken, requireRole('ADMIN
       SELECT 
         COUNT(*) as totalListings,
         SUM(CASE WHEN status = 'ACTIVE' THEN 1 ELSE 0 END) as activeListings,
+        SUM(CASE WHEN status = 'PENDING_APPROVAL' THEN 1 ELSE 0 END) as pendingListings,
         SUM(CASE WHEN status = 'SOLD' THEN 1 ELSE 0 END) as soldListings,
         SUM(CASE WHEN status = 'HIDDEN' THEN 1 ELSE 0 END) as hiddenListings,
         SUM(CASE WHEN is_boosted = 1 THEN 1 ELSE 0 END) as boostedListings
@@ -1853,7 +3019,8 @@ app.get('/api/v1/admin/analytics/details', authenticateToken, requireRole('ADMIN
       SELECT 
         COUNT(*) as totalTransactions,
         SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) as completedTransactions,
-        SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) as pendingTransactions,
+        SUM(CASE WHEN status IN ('REQUESTED', 'ACCEPTED', 'CONFIRMED') THEN 1 ELSE 0 END) as pendingTransactions,
+        SUM(CASE WHEN status = 'DISPUTED' THEN 1 ELSE 0 END) as disputedTransactions,
         SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END) as cancelledTransactions
       FROM stu_transaction_db.transactions
     `);

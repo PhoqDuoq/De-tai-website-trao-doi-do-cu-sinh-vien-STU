@@ -160,3 +160,44 @@ export function extractErrorMessage(error, defaultMsg = 'Đã có lỗi xảy ra
 
   return defaultMsg;
 }
+
+/**
+ * Resolve relative backend upload paths (/api/v1/uploads/...) to full URLs
+ */
+export function resolveAssetUrl(url) {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+    return url;
+  }
+  if (url.startsWith('/')) {
+    return `${API_BASE_URL}${url}`;
+  }
+  return url;
+}
+
+/**
+ * Upload an image File via base64 endpoint and return persistent URL
+ * @param {File} file
+ * @param {'listings'|'avatars'|'verifications'|'chat'} folder
+ */
+export async function uploadImageFile(file, folder = 'listings') {
+  if (!file) throw new Error('Chưa chọn tệp ảnh');
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error('Dung lượng ảnh vượt quá giới hạn 5MB');
+  }
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh'));
+    reader.readAsDataURL(file);
+  });
+  const response = await apiClient.post('/api/v1/uploads/base64', {
+    dataUrl,
+    folder,
+    fileName: file.name,
+  });
+  if (response.data?.success && response.data?.data?.url) {
+    return resolveAssetUrl(response.data.data.url);
+  }
+  throw new Error(response.data?.message || 'Tải ảnh lên thất bại');
+}

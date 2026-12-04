@@ -29,6 +29,9 @@ import { EditListingPage } from '@/pages/student/EditListingPage';
 import { ModeratorDashboard } from '@/pages/moderator/ModeratorDashboard';
 import { ModeratorListingsPage } from '@/pages/moderator/ModeratorListingsPage';
 import { ModeratorReportsPage } from '@/pages/moderator/ModeratorReportsPage';
+import { ModeratorKeywordsPage } from '@/pages/moderator/ModeratorKeywordsPage';
+import { ModeratorAuditLogsPage } from '@/pages/moderator/ModeratorAuditLogsPage';
+import { ModeratorTransactionsPage } from '@/pages/moderator/ModeratorTransactionsPage';
 import { AdminDashboard } from '@/pages/admin/AdminDashboard';
 import { AdminUsersPage } from '@/pages/admin/AdminUsersPage';
 import { AdminListingsModerationPage } from '@/pages/admin/AdminListingsModerationPage';
@@ -57,6 +60,7 @@ export function AppRoutes() {
         <Route path="/listings/:id" element={<ListingDetailPage />} />
         <Route path="/san-pham/:id" element={<ListingDetailPage />} />
         <Route path="/seller-profile" element={<ProfilePage />} />
+        <Route path="/seller-profile/:id" element={<ProfilePage />} />
 
         {/* Protected Student Action Routes */}
         <Route
@@ -201,25 +205,10 @@ export function AppRoutes() {
         <Route index element={<ModeratorDashboard />} />
         <Route path="verifications" element={<ModeratorDashboard />} />
         <Route path="listings" element={<ModeratorListingsPage />} />
+        <Route path="transactions" element={<ModeratorTransactionsPage />} />
         <Route path="reports" element={<ModeratorReportsPage />} />
-        <Route
-          path="keywords"
-          element={
-            <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
-              <h3 className="text-lg font-bold text-slate-800">Danh mục từ khóa cấm STU</h3>
-              <p className="text-xs text-slate-500 mt-1">Đang kích hoạt bộ lọc tự động 12 từ khóa vi phạm.</p>
-            </div>
-          }
-        />
-        <Route
-          path="logs"
-          element={
-            <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
-              <h3 className="text-lg font-bold text-slate-800">Lịch sử kiểm duyệt</h3>
-              <p className="text-xs text-slate-500 mt-1">Ghi nhận 14 lượt phê duyệt gần nhất.</p>
-            </div>
-          }
-        />
+        <Route path="keywords" element={<ModeratorKeywordsPage />} />
+        <Route path="logs" element={<ModeratorAuditLogsPage />} />
       </Route>
 
       {/* 4. Admin Portal Routes (AdminLayout) */}

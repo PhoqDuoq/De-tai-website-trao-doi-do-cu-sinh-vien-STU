@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 
 import { listingApi } from '@/api/listingApi';
+import { uploadImageFile, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/Button';
@@ -193,50 +194,82 @@ export function CreateListingPage() {
     });
   };
 
-  // Direct resilient submit handler for 100% demo success
+  // Submit handler with strict validation and real persistent image upload
   const handleDirectSubmit = async (e, submitForReview = true) => {
     if (e && e.preventDefault) {
       e.preventDefault();
     }
     if (isSubmitting) return;
 
+    if (!isAuthenticated) {
+      toast.warning('Vui lòng đăng nhập tài khoản sinh viên STU trước khi đăng tin.');
+      navigate('/login', { state: { from: { pathname: '/listings/create' } } });
+      return;
+    }
+
+    const vals = getValues ? getValues() : {};
+    const catId = Number(vals.categoryId) || 1;
+    const titleVal = (vals.title || '').trim();
+    const descVal = (vals.description || '').trim();
+    const locVal = vals.campusLocation || 'Sảnh A - Tòa nhà Trung tâm STU';
+    const timeVal = vals.meetupTime || 'Thỏa thuận linh hoạt qua Chat';
+    const condVal = vals.itemCondition || 'LIKE_NEW';
+    const percentVal = Number(vals.conditionPercent) || 95;
+    const priceVal = activeTab === 'GIVEAWAY' || activeTab === 'EXCHANGE' ? 0 : Number(vals.price);
+
+    if (!titleVal || titleVal.length < 5) {
+      toast.error('Tiêu đề tin đăng không được để trống và phải dài tối thiểu 5 ký tự.');
+      return;
+    }
+    if (!descVal || descVal.length < 10) {
+      toast.error('Mô tả chi tiết đồ dùng phải dài tối thiểu 10 ký tự để sinh viên dễ kiểm tra.');
+      return;
+    }
+    if (Number.isNaN(priceVal) || priceVal < 0) {
+      toast.error('Giá bán không hợp lệ (không được là số âm).');
+      return;
+    }
+    if (activeTab === 'SELL' && priceVal <= 0) {
+      toast.error('Hình thức Đăng bán yêu cầu mức giá lớn hơn 0 VNĐ (hoặc chuyển sang Tặng bạn STU).');
+      return;
+    }
+
+    // Warning confirmation if price is over 10,000,000 VND
+    if (priceVal > 10000000) {
+      const confirmHighPrice = window.confirm(
+        `⚠️ CẢNH BÁO GIÁ TRỊ CAO:\n\nBạn đang đặt giá mong muốn là ${formatVND(priceVal)} (vượt quá 10.000.000 VNĐ).\n\nVui lòng xác nhận bạn không nhập thừa số 0. Bạn có chắc chắn muốn đăng món đồ này với mức giá trên không?`
+      );
+      if (!confirmHighPrice) return;
+    }
+
     setIsSubmitting(true);
     try {
-      // 1. Auto authenticate as default STU student if session not found for smooth demo
-      if (!isAuthenticated && login) {
-        try {
-          await login({
-            emailOrStudentCode: 'dh52201642@student.stu.edu.vn',
-            password: 'Stu@123456',
-          });
-        } catch (loginErr) {
-          console.warn('Auto login skipped:', loginErr);
+      // Upload selected images to backend persistent storage (never persist dead blob: URLs)
+      let uploadedImages = [];
+      if (images.length > 0) {
+        for (let idx = 0; idx < images.length; idx++) {
+          const img = images[idx];
+          if (img.file) {
+            const persistentUrl = await uploadImageFile(img.file, 'listings');
+            uploadedImages.push({
+              storageKey: persistentUrl,
+              previewUrl: persistentUrl,
+              mimeType: img.file.type || 'image/jpeg',
+              sortOrder: idx,
+            });
+          }
         }
+      } else {
+        uploadedImages = [
+          {
+            storageKey: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80',
+            previewUrl: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80',
+            mimeType: 'image/jpeg',
+            sortOrder: 0,
+          },
+        ];
       }
 
-      // 2. Extract values from getValues() or defaults
-      const vals = getValues ? getValues() : {};
-      const catId = Number(vals.categoryId) || 1;
-      const titleVal = (vals.title || '').trim() || 'Đồ dùng học tập sinh viên STU';
-      const descVal = (vals.description || 'Đồ dùng sinh viên trường STU còn hoạt động tốt').trim();
-      const locVal = vals.campusLocation || 'Sảnh A - Tòa nhà Trung tâm STU';
-      const timeVal = vals.meetupTime || 'Thỏa thuận linh hoạt qua Chat';
-      const condVal = vals.itemCondition || 'LIKE_NEW';
-      const percentVal = Number(vals.conditionPercent) || 95;
-      const priceVal = activeTab === 'GIVEAWAY' || activeTab === 'EXCHANGE' ? 0 : Number(vals.price || 0);
-
-      // Warning confirmation if price is over 10,000,000 VND
-      if (priceVal > 10000000) {
-        const confirmHighPrice = window.confirm(
-          `⚠️ CẢNH BÁO GIÁ TRỊ CAO:\n\nBạn đang đặt giá mong muốn là ${formatVND(priceVal)} (vượt quá 10.000.000 VNĐ).\n\nVui lòng xác nhận bạn không nhập thừa số 0. Bạn có chắc chắn muốn đăng món đồ này với mức giá trên không?`
-        );
-        if (!confirmHighPrice) {
-          setIsSubmitting(false);
-          return;
-        }
-      }
-
-      // 3. Map form data to Backend CreateListingRequest DTO
       const payload = {
         categoryId: catId,
         title: titleVal,
@@ -248,29 +281,16 @@ export function CreateListingPage() {
         itemCondition: condVal,
         conditionPercent: percentVal,
         submitForReview: submitForReview,
-        images: images.length > 0 ? images.map((img, index) => ({
-          storageKey: `uploads/listings/${Date.now()}_${img.name || 'item.jpg'}`,
-          previewUrl: img.previewUrl,
-          mimeType: img.file?.type || 'image/jpeg',
-          sortOrder: index,
-        })) : [
-          {
-            storageKey: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80',
-            previewUrl: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80',
-            mimeType: 'image/jpeg',
-            sortOrder: 0,
-          }
-        ],
+        images: uploadedImages,
       };
 
-      console.log('Publishing listing to STU Marketplace backend:', payload);
       const res = await listingApi.createListing(payload);
-      console.log('Create listing response:', res);
 
       toast.success(
-        submitForReview
-          ? '🎉 Đăng tin thành công! Tin của bạn đã gửi đến Ban Quản trị STU và đang chờ kiểm duyệt.'
-          : 'Đã lưu bản nháp thành công!'
+        res?.message ||
+          (submitForReview
+            ? '🎉 Đăng tin thành công! Tin của bạn đã gửi đến Ban Kiểm Duyệt STU và đang chờ kiểm duyệt.'
+            : 'Đã lưu bản nháp thành công!')
       );
 
       setTimeout(() => {
@@ -278,10 +298,7 @@ export function CreateListingPage() {
       }, 700);
     } catch (err) {
       console.error('Submit error:', err);
-      const errMsg =
-        err?.response?.data?.message ||
-        'Không thể tạo tin đăng. Vui lòng kiểm tra lại thông tin hoặc thử lại sau.';
-      toast.error(errMsg);
+      toast.error(extractErrorMessage(err, 'Không thể tạo tin đăng. Vui lòng kiểm tra lại thông tin.'));
     } finally {
       setIsSubmitting(false);
     }

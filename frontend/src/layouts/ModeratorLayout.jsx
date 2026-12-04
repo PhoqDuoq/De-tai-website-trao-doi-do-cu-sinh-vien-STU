@@ -13,6 +13,7 @@ import {
   X,
   LayoutDashboard,
   Filter,
+  Handshake,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { RoleBadge } from '@/components/ui/Badge';
@@ -40,6 +41,11 @@ export function ModeratorLayout({ children }) {
       title: 'Kiểm duyệt tin đăng',
       path: '/moderator/listings',
       icon: <FileCheck className="w-4 h-4" />,
+    },
+    {
+      title: 'Kiểm duyệt giao dịch',
+      path: '/moderator/transactions',
+      icon: <Handshake className="w-4 h-4" />,
     },
     {
       title: 'Xử lý báo cáo vi phạm',

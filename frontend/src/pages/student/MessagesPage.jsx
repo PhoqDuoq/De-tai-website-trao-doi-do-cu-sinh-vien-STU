@@ -9,14 +9,15 @@ import {
   MessageSquare,
   RefreshCw,
   ShoppingBag,
-  Store,
   UserCheck,
+  ImagePlus,
+  Trash2,
 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/Button';
 import { formatVND } from '@/lib/utils';
-import { apiClient } from '@/api/client';
+import { apiClient, uploadImageFile, resolveAssetUrl, extractErrorMessage } from '@/api/client';
 
 export function MessagesPage() {
   const navigate = useNavigate();
@@ -33,6 +34,7 @@ export function MessagesPage() {
   const [isLoadingConvs, setIsLoadingConvs] = useState(true);
   const [isLoadingMsgs, setIsLoadingMsgs] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
   const messagesEndRef = useRef(null);
@@ -150,6 +152,45 @@ export function MessagesPage() {
       toast.error('Không thể gửi tin nhắn: ' + (err.response?.data?.message || err.message));
     } finally {
       setIsSending(false);
+    }
+  };
+
+  const handleSendImage = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !activeConvId) return;
+    setIsUploadingImage(true);
+    try {
+      const imageUrl = await uploadImageFile(file, 'chat');
+      const res = await apiClient.post(`/api/v1/conversations/${activeConvId}/messages`, {
+        content: imageUrl,
+        messageType: 'IMAGE',
+      });
+      if (res?.data?.data) {
+        setMessages((prev) => [...prev, res.data.data]);
+        setConversations((prev) =>
+          prev.map((c) => (c.id === activeConvId ? { ...c, lastMessage: '[Hình ảnh]', time: 'Vừa xong' } : c))
+        );
+      }
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Không thể gửi ảnh trong tin nhắn'));
+    } finally {
+      setIsUploadingImage(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleClearHistory = async () => {
+    if (!activeConvId) return;
+    if (!window.confirm('Bạn có chắc chắn muốn xóa toàn bộ lịch sử tin nhắn trong hội thoại này không?')) return;
+    try {
+      await apiClient.delete(`/api/v1/conversations/${activeConvId}/messages`);
+      setMessages([]);
+      setConversations((prev) =>
+        prev.map((c) => (c.id === activeConvId ? { ...c, lastMessage: 'Chưa có tin nhắn nào...' } : c))
+      );
+      toast.success('Đã xóa lịch sử trò chuyện');
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Không thể xóa lịch sử hội thoại'));
     }
   };
 
@@ -306,10 +347,20 @@ export function MessagesPage() {
                   </div>
                 </div>
 
-                <span className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                  Trực tuyến tại STU
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    Đang trực tuyến
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClearHistory}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                    title="Xóa lịch sử trò chuyện"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {/* Messages scroll */}
@@ -329,6 +380,7 @@ export function MessagesPage() {
                 ) : (
                   messages.map((m) => {
                     const isMyMessage = m.sender === 'me' || m.senderId === user?.id;
+                    const isImage = m.messageType === 'IMAGE' || /^(\/api\/v1\/uploads\/|https?:\/\/.+\.(jpg|jpeg|png|webp|gif))/i.test(m.text || '');
                     return (
                       <div
                         key={m.id}
@@ -341,13 +393,21 @@ export function MessagesPage() {
                         </span>
 
                         <div
-                          className={`max-w-[80%] px-4 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed ${
+                          className={`max-w-[80%] ${isImage ? 'p-1.5' : 'px-4 py-2.5'} rounded-2xl text-xs sm:text-sm leading-relaxed ${
                             isMyMessage
                               ? 'bg-stu-blue text-white rounded-br-xs shadow-xs'
                               : 'bg-white text-slate-800 border border-slate-200/90 rounded-bl-xs shadow-xs'
                           }`}
                         >
-                          {m.text}
+                          {isImage ? (
+                            <img
+                              src={resolveAssetUrl(m.text)}
+                              alt="Ảnh trao đổi"
+                              className="max-h-56 rounded-xl object-cover"
+                            />
+                          ) : (
+                            m.text
+                          )}
                         </div>
                         <span className="text-[10px] text-slate-400 mt-0.5 px-1 font-mono">{m.time}</span>
                       </div>
@@ -357,13 +417,26 @@ export function MessagesPage() {
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Message input */}
+              {/* Message input with image upload */}
               <form onSubmit={handleSendMessage} className="p-3 border-t border-slate-200 flex items-center gap-2 bg-white">
+                <label
+                  className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-stu-blue cursor-pointer transition shrink-0"
+                  title="Gửi hình ảnh sản phẩm"
+                >
+                  <ImagePlus className="w-4 h-4" />
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={handleSendImage}
+                    disabled={isUploadingImage}
+                  />
+                </label>
                 <input
                   type="text"
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
-                  placeholder={`Gửi tin nhắn cho ${activeConv.rawPartnerName || 'đối tác'}...`}
+                  placeholder={isUploadingImage ? 'Đang gửi hình ảnh...' : `Gửi tin nhắn cho ${activeConv.rawPartnerName || 'đối tác'}...`}
                   className="flex-1 px-4 py-2.5 rounded-2xl bg-slate-100 text-xs sm:text-sm focus:outline-none focus:bg-white focus:ring-1 focus:ring-stu-blue transition"
                 />
                 <Button
@@ -400,7 +473,7 @@ export function MessagesPage() {
               <div className="bg-white rounded-2xl border border-slate-200 p-3 space-y-3 shadow-2xs">
                 <img
                   src={
-                    activeConv.listingImage ||
+                    resolveAssetUrl(activeConv.listingImage) ||
                     'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=300&auto=format&fit=crop&q=80'
                   }
                   alt={activeConv.listingTitle}
