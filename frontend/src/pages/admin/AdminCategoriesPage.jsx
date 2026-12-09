@@ -193,7 +193,7 @@ export function AdminCategoriesPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <Button variant="outline" size="sm" onClick={fetchCategories} disabled={isLoading} className="gap-1.5">
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             Làm mới
