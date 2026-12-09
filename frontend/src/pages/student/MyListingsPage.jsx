@@ -8,6 +8,7 @@ import {
   Trash2,
   Clock,
   Eye,
+  EyeOff,
   Tag,
   AlertCircle,
   Package,
@@ -64,6 +65,28 @@ export function MyListingsPage() {
       fetchMyListings();
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Không thể gửi tin đăng đi kiểm duyệt'));
+    }
+  };
+
+  const handleToggleHideListing = async (item) => {
+    const isHidden = item.status === 'HIDDEN';
+    if (
+      !isHidden &&
+      !window.confirm('Bạn có muốn tạm ẩn tin đăng này khỏi sàn STU không? Bạn có thể hiển thị lại bất cứ lúc nào.')
+    ) {
+      return;
+    }
+    const nextStatus = isHidden ? 'ACTIVE' : 'HIDDEN';
+    try {
+      await listingApi.updateStatus(item.id, { status: nextStatus });
+      toast.success(
+        isHidden ? 'Đã hiển thị lại tin đăng trên sàn STU!' : 'Đã tạm ẩn tin đăng khỏi sàn STU'
+      );
+      fetchMyListings();
+    } catch (err) {
+      toast.error(
+        extractErrorMessage(err, isHidden ? 'Không thể hiển thị lại tin đăng' : 'Không thể ẩn tin đăng')
+      );
     }
   };
 
@@ -234,6 +257,8 @@ export function MyListingsPage() {
                             ? 'bg-blue-50 text-stu-blue border border-blue-200'
                             : item.status === 'REJECTED'
                             ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                            : item.status === 'HIDDEN'
+                            ? 'bg-slate-200/80 text-slate-700 border border-slate-300'
                             : item.status === 'PENDING_APPROVAL'
                             ? 'bg-amber-50 text-amber-700 border border-amber-200 animate-pulse'
                             : item.status === 'ACTIVE' || item.status === 'PUBLISHED'
@@ -247,6 +272,8 @@ export function MyListingsPage() {
                           ? 'Đang có giao dịch hẹn gặp'
                           : item.status === 'REJECTED'
                           ? 'Bị từ chối kiểm duyệt'
+                          : item.status === 'HIDDEN'
+                          ? 'Đã tạm ẩn'
                           : item.status === 'PENDING_APPROVAL'
                           ? 'Đang chờ Admin STU kiểm duyệt'
                           : item.status === 'ACTIVE' || item.status === 'PUBLISHED'
@@ -298,6 +325,14 @@ export function MyListingsPage() {
                           <span>Đánh dấu đã bán</span>
                         </button>
 
+                        <button
+                          onClick={() => handleToggleHideListing(item)}
+                          className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>Ẩn tin</span>
+                        </button>
+
                         <Link to={`/posting-fee?listingId=${item.id}`}>
                           <button className="px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-stu-blue text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
                             <Rocket className="w-3.5 h-3.5" />
@@ -305,6 +340,16 @@ export function MyListingsPage() {
                           </button>
                         </Link>
                       </>
+                    )}
+
+                    {item.status === 'HIDDEN' && (
+                      <button
+                        onClick={() => handleToggleHideListing(item)}
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Hiện lại tin</span>
+                      </button>
                     )}
 
                     <button
