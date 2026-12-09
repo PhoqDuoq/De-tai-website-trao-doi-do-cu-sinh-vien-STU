@@ -150,7 +150,9 @@ export function VerifyStudentPage() {
   };
 
   const isAlreadyVerified = user?.verificationStatus === 'VERIFIED' || user?.verificationStatus === 'APPROVED';
-  const hasPending = verifications.some((v) => v.status === 'PENDING') || user?.verificationStatus === 'PENDING';
+  const hasPending =
+    verifications.some((v) => v.status === 'PENDING' && Boolean(v.evidenceReference)) ||
+    user?.verificationStatus === 'PENDING';
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 space-y-8">
@@ -167,7 +169,7 @@ export function VerifyStudentPage() {
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-slate-500 font-medium">Trạng thái hiện tại:</span>
-          <VerificationBadge status={user?.verificationStatus || 'PENDING'} />
+          <VerificationBadge status={user?.verificationStatus || 'UNVERIFIED'} />
         </div>
       </div>
 
@@ -362,11 +364,26 @@ export function VerifyStudentPage() {
                         <span className="font-semibold text-slate-800">{item.studentCode || 'N/A'}</span>
                         <VerificationBadge status={item.status} />
                       </div>
-                      <p className="text-[11px] text-slate-500 truncate" title={item.evidenceReference}>
-                        Minh chứng: {item.evidenceReference}
+                      {item.evidenceReference && /^https?:\/\/|\/api\/v1\/uploads\//i.test(item.evidenceReference) && (
+                        <a
+                          href={resolveAssetUrl(item.evidenceReference)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block"
+                        >
+                          <img
+                            src={resolveAssetUrl(item.evidenceReference)}
+                            alt="Thẻ sinh viên đã gửi"
+                            className="w-full h-24 object-cover rounded-lg border border-slate-200 bg-white"
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          />
+                        </a>
+                      )}
+                      <p className="text-[11px] text-slate-500 truncate" title={item.evidenceReference || ''}>
+                        Minh chứng: {item.evidenceReference || 'Chưa tải ảnh'}
                       </p>
                       <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-200/50">
-                        <span>Phương thức: {item.method}</span>
+                        <span>{item.method === 'INSTITUTION_API' ? 'Cổng STU SSO' : 'Kiểm duyệt ảnh thẻ'}</span>
                         <span>{formatDate(item.createdAt)}</span>
                       </div>
                       {item.rejectionReason && (

@@ -367,7 +367,7 @@ export function StudentLayout({ children }) {
                   >
                     Thông tin tài khoản
                   </Link>
-                  {user.verificationStatus !== 'VERIFIED' && (
+                  {user.verificationStatus !== 'VERIFIED' && user.verificationStatus !== 'APPROVED' && (
                     <Link
                       to="/verify-student"
                       onClick={() => setIsMobileMenuOpen(false)}

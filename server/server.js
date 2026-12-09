@@ -110,7 +110,7 @@ async function authenticateToken(req, res, next) {
       role: dbUser.role,
       roles: [dbUser.role],
       status: dbUser.status,
-      verificationStatus: dbUser.verificationStatus || 'VERIFIED',
+      verificationStatus: dbUser.verificationStatus || (dbUser.role === 'STUDENT' ? 'UNVERIFIED' : 'VERIFIED'),
     };
     next();
   } catch (dbErr) {
@@ -149,7 +149,8 @@ const ALLOWED_UPLOAD_FOLDERS = new Set(['listings', 'avatars', 'verifications', 
 
 app.post('/api/v1/uploads/base64', authenticateToken, async (req, res) => {
   try {
-    const { dataUrl, filename = 'image.jpg', folder = 'listings' } = req.body;
+    const { dataUrl, filename, fileName, folder = 'listings' } = req.body;
+    const rawFileName = fileName || filename || 'image.jpg';
     const safeFolder = ALLOWED_UPLOAD_FOLDERS.has(folder) ? folder : 'listings';
 
     if (!dataUrl || typeof dataUrl !== 'string') {
@@ -170,7 +171,7 @@ app.post('/api/v1/uploads/base64', authenticateToken, async (req, res) => {
     }
 
     const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : mimeType === 'image/gif' ? 'gif' : 'jpg';
-    const baseName = path.basename(String(filename).replace(/[^a-zA-Z0-9._-]/g, '_'), path.extname(String(filename))) || 'upload';
+    const baseName = path.basename(String(rawFileName).replace(/[^a-zA-Z0-9._-]/g, '_'), path.extname(String(rawFileName))) || 'upload';
     const finalName = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}_${baseName.slice(0, 30)}.${ext}`;
     const destPath = path.join(UPLOADS_ROOT, safeFolder, finalName);
 
@@ -430,22 +431,11 @@ app.post('/api/v1/auth/register', async (req, res) => {
 
     const newUserId = result.insertId;
 
-    // Create a pending verification entry for this new student
-    try {
-      await pool.query(
-        `INSERT INTO stu_identity_db.user_verifications (user_id, student_card_image_url, status)
-         VALUES (?, NULL, 'PENDING')`,
-        [newUserId]
-      );
-    } catch (e) {
-      // ignore if duplicate or schema diff
-    }
-
     // Welcome notification in Notification Center
     try {
       await pool.query(
         `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
-         VALUES (?, 'Chào mừng gia nhập STU Marketplace!', 'Tài khoản sinh viên STU của bạn đã được khởi tạo thành công. Vui lòng xác minh thẻ sinh viên để bắt đầu trao đổi an toàn.', 'SYSTEM', '/verify-student')`,
+         VALUES (?, 'Chào mừng gia nhập STU Marketplace!', 'Tài khoản sinh viên STU của bạn đã được khởi tạo thành công. Vui lòng tải ảnh thẻ sinh viên để Ban Kiểm Duyệt xác minh tài khoản.', 'SYSTEM', '/verify-student')`,
         [newUserId]
       );
     } catch (e) {
@@ -459,7 +449,7 @@ app.post('/api/v1/auth/register', async (req, res) => {
       studentCode: finalStudentCode || null,
       roles: ['STUDENT'],
       status: 'ACTIVE',
-      verificationStatus: 'PENDING',
+      verificationStatus: 'UNVERIFIED',
     };
 
     const accessToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: '7d' });
@@ -526,7 +516,7 @@ app.post('/api/v1/auth/login', async (req, res) => {
       studentCode: user.student_id,
       roles: [user.role],
       status: user.status,
-      verificationStatus: user.verification_status || (user.role === 'STUDENT' ? 'PENDING' : 'VERIFIED'),
+      verificationStatus: user.verification_status || (user.role === 'STUDENT' ? 'UNVERIFIED' : 'VERIFIED'),
     };
 
     const accessToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: '7d' });
@@ -605,7 +595,7 @@ app.get('/api/v1/users/me', authenticateToken, async (req, res) => {
       bio: user.bio || '',
       roles: [user.role],
       status: user.status,
-      verificationStatus: user.verification_status || (user.role === 'STUDENT' ? 'PENDING' : 'VERIFIED'),
+      verificationStatus: user.verification_status || (user.role === 'STUDENT' ? 'UNVERIFIED' : 'VERIFIED'),
       createdAt: user.created_at,
       stats,
     });
@@ -660,7 +650,7 @@ app.get('/api/v1/users/:id/public', async (req, res) => {
       studentClass: u.student_class || '',
       bio: u.bio || 'Sinh viên Trường Đại học Công nghệ Sài Gòn (STU).',
       status: u.status,
-      verificationStatus: u.verification_status || 'PENDING',
+      verificationStatus: u.verification_status || (u.role === 'STUDENT' ? 'UNVERIFIED' : 'VERIFIED'),
       createdAt: u.created_at,
     };
 
@@ -750,12 +740,40 @@ app.post('/api/v1/auth/logout', (req, res) => {
 app.post('/api/v1/students/verify', authenticateToken, async (req, res) => {
   try {
     const { studentCode, evidenceReference, method = 'MANUAL_REVIEW' } = req.body;
-    const cardImage = evidenceReference || 'https://stu.edu.vn/card-demo.jpg';
+    const cardImage = String(evidenceReference || '').trim();
+    if (cardImage.length < 5) {
+      return failure(res, 'Vui lòng tải lên ảnh thẻ sinh viên STU hoặc cung cấp đường dẫn minh chứng hợp lệ!', 400);
+    }
+
+    // Prevent duplicate pending or already-approved submissions
+    const [existingVerifs] = await pool.query(
+      `SELECT id, status, student_card_image_url
+       FROM stu_identity_db.user_verifications
+       WHERE user_id = ?
+       ORDER BY id DESC LIMIT 1`,
+      [req.user.id]
+    );
+    if (existingVerifs.length > 0) {
+      const latest = existingVerifs[0];
+      if (latest.status === 'APPROVED' || latest.status === 'VERIFIED') {
+        return failure(res, 'Tài khoản của bạn đã được xác thực sinh viên STU trước đó!', 409);
+      }
+      if (latest.status === 'PENDING' && latest.student_card_image_url) {
+        return failure(res, 'Bạn đã có hồ sơ xác minh thẻ sinh viên đang chờ Ban Kiểm Duyệt xét duyệt!', 409);
+      }
+    }
 
     if (studentCode) {
       const code = studentCode.trim().toUpperCase();
       if (!/^DH[0-9]{8}$/i.test(code) && !/^[A-Z0-9]{8,12}$/i.test(code)) {
         return failure(res, 'Mã số sinh viên không hợp lệ! MSSV trường STU gồm 10 ký tự (Ví dụ: DH52201642)', 400);
+      }
+      const [dupCode] = await pool.query(
+        'SELECT id FROM stu_identity_db.users WHERE student_id = ? AND id <> ? LIMIT 1',
+        [code, req.user.id]
+      );
+      if (dupCode.length > 0) {
+        return failure(res, 'Mã số sinh viên này đã được liên kết với một tài khoản khác trên hệ thống STU!', 409);
       }
       await pool.query('UPDATE stu_identity_db.users SET student_id = ? WHERE id = ?', [code, req.user.id]);
     }
@@ -764,25 +782,42 @@ app.post('/api/v1/students/verify', authenticateToken, async (req, res) => {
     const isInstitutionalSso = method === 'INSTITUTION_API' && /@(student\.)?stu\.edu\.vn$/i.test(req.user.email || '');
     const initialStatus = isInstitutionalSso ? 'APPROVED' : 'PENDING';
 
-    const [result] = await pool.query(
-      `INSERT INTO stu_identity_db.user_verifications (user_id, student_card_image_url, status)
-       VALUES (?, ?, ?)`,
-      [req.user.id, cardImage, initialStatus]
-    );
+    let verifId;
+    if (existingVerifs.length > 0 && existingVerifs[0].status === 'PENDING' && !existingVerifs[0].student_card_image_url) {
+      verifId = existingVerifs[0].id;
+      await pool.query(
+        `UPDATE stu_identity_db.user_verifications
+         SET student_card_image_url = ?, status = ?, rejection_reason = NULL
+         WHERE id = ?`,
+        [cardImage, initialStatus, verifId]
+      );
+    } else {
+      const [result] = await pool.query(
+        `INSERT INTO stu_identity_db.user_verifications (user_id, student_card_image_url, status)
+         VALUES (?, ?, ?)`,
+        [req.user.id, cardImage, initialStatus]
+      );
+      verifId = result.insertId;
+    }
 
     if (initialStatus === 'PENDING') {
       try {
-        await pool.query(
-          `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
-           VALUES (2, 'Hồ sơ xác minh thẻ SV mới cần duyệt', ?, 'VERIFICATION', '/moderator/verifications')`,
-          [`Sinh viên ${req.user.fullName} vừa nộp thẻ SV chờ Kiểm duyệt viên đối chiếu.`]
+        const [mods] = await pool.query(
+          "SELECT id FROM stu_identity_db.users WHERE role IN ('MODERATOR', 'ADMIN') AND status = 'ACTIVE'"
         );
+        for (const m of mods) {
+          await pool.query(
+            `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
+             VALUES (?, 'Hồ sơ xác minh thẻ SV mới cần duyệt', ?, 'VERIFICATION', '/moderator/verifications')`,
+            [m.id, `Sinh viên ${req.user.fullName} (${studentCode || req.user.studentCode || 'STU'}) vừa nộp ảnh thẻ SV chờ Kiểm duyệt viên đối chiếu.`]
+          );
+        }
       } catch (e) {}
     }
 
     return success(
       res,
-      { id: result.insertId, status: initialStatus },
+      { id: verifId, status: initialStatus },
       initialStatus === 'APPROVED'
         ? 'Xác minh thẻ sinh viên STU qua SSO thành công!'
         : 'Đã gửi hồ sơ xác minh thẻ sinh viên! Kiểm duyệt viên STU sẽ xét duyệt sớm.',
@@ -796,7 +831,15 @@ app.post('/api/v1/students/verify', authenticateToken, async (req, res) => {
 app.get('/api/v1/students/my-verifications', authenticateToken, async (req, res) => {
   try {
     const [rows] = await pool.query(
-      'SELECT * FROM stu_identity_db.user_verifications WHERE user_id = ? ORDER BY created_at DESC',
+      `SELECT v.id, v.user_id as userId, u.student_id as studentCode,
+              v.student_card_image_url as evidenceReference,
+              v.status, v.rejection_reason as rejectionReason,
+              v.verified_at as verifiedAt, v.created_at as createdAt,
+              'MANUAL_REVIEW' as method
+       FROM stu_identity_db.user_verifications v
+       JOIN stu_identity_db.users u ON u.id = v.user_id
+       WHERE v.user_id = ?
+       ORDER BY v.id DESC`,
       [req.user.id]
     );
     return success(res, rows);
