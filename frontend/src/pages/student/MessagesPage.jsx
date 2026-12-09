@@ -37,11 +37,14 @@ export function MessagesPage() {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
-  const messagesEndRef = useRef(null);
+  const messagesContainerRef = useRef(null);
 
-  // Auto scroll to bottom of chat
+  // Auto scroll ONLY inside the chat messages container (never scroll parent grid or page!)
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = messagesContainerRef.current;
+    if (el) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    }
   };
 
   useEffect(() => {
@@ -213,9 +216,9 @@ export function MessagesPage() {
   });
 
   return (
-    <div className="h-[calc(100vh-130px)] max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col">
+    <div className="h-[calc(100vh-116px)] min-h-[560px] max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col">
       {/* Top Bar */}
-      <div className="bg-white rounded-t-3xl border border-slate-200/90 p-4 shadow-xs flex items-center justify-between">
+      <div className="shrink-0 bg-white rounded-t-3xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <Link to="/">
             <Button variant="outline" size="sm" leftIcon={<ArrowLeft className="w-4 h-4" />}>
@@ -249,10 +252,10 @@ export function MessagesPage() {
       </div>
 
       {/* 3-Column Workspace */}
-      <div className="flex-1 bg-white border-x border-b border-slate-200/90 rounded-b-3xl grid grid-cols-1 md:grid-cols-12 overflow-hidden shadow-xs">
+      <div className="flex-1 min-h-0 bg-white border-x border-b border-slate-200/90 rounded-b-3xl grid grid-cols-1 md:grid-cols-12 md:grid-rows-[minmax(0,1fr)] overflow-hidden shadow-xs">
         {/* Column 1: Conversations List (4 cols) */}
-        <div className="md:col-span-4 border-r border-slate-200 flex flex-col h-full bg-slate-50/50">
-          <div className="p-3 border-b border-slate-200/80 bg-white">
+        <div className="md:col-span-4 border-r border-slate-200 flex flex-col min-h-0 overflow-hidden bg-slate-50/50">
+          <div className="shrink-0 p-3 border-b border-slate-200/80 bg-white">
             <div className="relative">
               <input
                 type="text"
@@ -265,7 +268,7 @@ export function MessagesPage() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-100 bg-white">
+          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 bg-white">
             {isLoadingConvs ? (
               <div className="p-8 text-center text-slate-400 text-xs flex flex-col items-center gap-2">
                 <RefreshCw className="w-5 h-5 animate-spin text-stu-blue" />
@@ -296,11 +299,11 @@ export function MessagesPage() {
                       {c.initial || 'SV'}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-xs text-slate-900 truncate">
                           {c.partnerName}
                         </span>
-                        <span className="text-[10px] text-slate-400">{c.time}</span>
+                        <span className="text-[10px] text-slate-400 shrink-0 whitespace-nowrap">{c.time}</span>
                       </div>
                       <div className="text-[11px] font-bold text-stu-blue truncate mt-0.5">
                         {c.listingTitle}
@@ -317,11 +320,11 @@ export function MessagesPage() {
         </div>
 
         {/* Column 2: Chat Thread (5 cols) */}
-        <div className="md:col-span-5 flex flex-col h-full bg-white border-r border-slate-200">
+        <div className="md:col-span-5 flex flex-col min-h-0 overflow-hidden bg-white border-r border-slate-200">
           {activeConv ? (
             <>
               {/* Partner header & Role Identification */}
-              <div className="p-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
+              <div className="shrink-0 p-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-full bg-stu-blue text-white font-bold text-xs flex items-center justify-center shadow-2xs">
                     {activeConv.initial || 'SV'}
@@ -364,7 +367,7 @@ export function MessagesPage() {
               </div>
 
               {/* Messages scroll */}
-              <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-[#F8FAFC]">
+              <div ref={messagesContainerRef} className="flex-1 min-h-0 p-4 overflow-y-auto space-y-3 bg-[#F8FAFC]">
                 {isLoadingMsgs ? (
                   <div className="p-8 text-center text-slate-400 text-xs">Đang tải cuộc trò chuyện...</div>
                 ) : messages.length === 0 ? (
@@ -414,11 +417,10 @@ export function MessagesPage() {
                     );
                   })
                 )}
-                <div ref={messagesEndRef} />
               </div>
 
               {/* Message input with image upload */}
-              <form onSubmit={handleSendMessage} className="p-3 border-t border-slate-200 flex items-center gap-2 bg-white">
+              <form onSubmit={handleSendMessage} className="shrink-0 p-3 border-t border-slate-200 flex items-center gap-2 bg-white">
                 <label
                   className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-stu-blue cursor-pointer transition shrink-0"
                   title="Gửi hình ảnh sản phẩm"
@@ -462,7 +464,7 @@ export function MessagesPage() {
         </div>
 
         {/* Column 3: Item Context & Meetup Action (3 cols) */}
-        <div className="hidden md:flex md:col-span-3 p-4 flex-col justify-between bg-slate-50/40">
+        <div className="hidden md:flex md:col-span-3 min-h-0 overflow-y-auto p-4 flex-col justify-between bg-slate-50/40">
           {activeConv ? (
             <div className="space-y-4">
               <span className="text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
