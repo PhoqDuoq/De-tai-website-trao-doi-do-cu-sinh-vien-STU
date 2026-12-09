@@ -187,7 +187,9 @@ export function ProfilePage() {
   };
 
   const isVerified = formData.verificationStatus === 'VERIFIED' || formData.verificationStatus === 'APPROVED';
-  const joinedLabel = formData.createdAt ? formatDate(formData.createdAt).split(' ')[0] : 'Năm học 2026';
+  const joinedLabel = formData.createdAt
+    ? new Date(formData.createdAt).toLocaleDateString('vi-VN')
+    : 'Năm học 2026';
 
   if (isLoading) {
     return (
@@ -484,16 +486,16 @@ export function ProfilePage() {
         <div className="space-y-6">
           {/* Header Cover Banner */}
           <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-xs">
-            <div className="h-32 bg-gradient-to-r from-stu-blue via-blue-600 to-sky-500 relative">
-              <span className="absolute top-4 right-4 bg-white/90 backdrop-blur-xs text-stu-blue text-xs font-mono font-bold px-3 py-1 rounded-xl">
+            <div className="h-28 sm:h-32 bg-gradient-to-r from-stu-blue via-blue-600 to-sky-500 relative z-0">
+              <span className="absolute top-4 right-4 bg-white/95 backdrop-blur-xs text-stu-blue text-xs font-mono font-bold px-3 py-1 rounded-xl shadow-2xs">
                 Trang người bán công khai
               </span>
             </div>
 
-            <div className="px-6 pb-6">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-10">
-                <div className="flex flex-col sm:flex-row sm:items-end gap-4">
-                  <div className="w-20 h-20 rounded-2xl bg-white p-1 shadow-md shrink-0 overflow-hidden">
+            <div className="px-6 pb-6 relative z-10">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+                  <div className="-mt-12 relative z-10 w-24 h-24 rounded-2xl bg-white p-1.5 shadow-lg ring-1 ring-slate-200/80 shrink-0 overflow-hidden">
                     {formData.avatarUrl ? (
                       <img
                         src={resolveAssetUrl(formData.avatarUrl)}
@@ -506,9 +508,9 @@ export function ProfilePage() {
                       </div>
                     )}
                   </div>
-                  <div>
+                  <div className="pt-2 sm:pt-3 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-xl font-bold text-slate-900">{formData.fullName}</h2>
+                      <h2 className="text-xl font-extrabold text-slate-900">{formData.fullName}</h2>
                       {isVerified && (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">
                           <ShieldCheck className="w-3.5 h-3.5" />
@@ -524,7 +526,7 @@ export function ProfilePage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 sm:pt-3 shrink-0">
                   <Link to={myListings[0]?.id ? `/messages?listingId=${myListings[0].id}` : '/messages'}>
                     <button className="px-4 py-2.5 rounded-xl bg-stu-blue hover:bg-stu-darkBlue text-white text-xs sm:text-sm font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer">
                       <MessageSquare className="w-4 h-4" />
