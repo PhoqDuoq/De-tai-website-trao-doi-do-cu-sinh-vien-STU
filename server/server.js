@@ -1282,6 +1282,23 @@ app.patch('/api/v1/listings/:id/status', authenticateToken, async (req, res) => 
       );
     }
 
+    // Prevent seller from self-unhiding a listing forcibly removed by Moderation for policy violations
+    if (!isAdmin && status === 'ACTIVE' && cur.status === 'HIDDEN') {
+      const [removedRows] = await pool.query(
+        `SELECT id FROM stu_moderation_db.reports
+         WHERE target_type = 'LISTING' AND target_id = ? AND status = 'RESOLVED' AND resolution_action = 'CONTENT_REMOVED'
+         LIMIT 1`,
+        [listingId]
+      );
+      if (removedRows.length > 0) {
+        return failure(
+          res,
+          'Tin đăng này đã bị Ban Kiểm Duyệt STU gỡ do vi phạm quy chế nên không thể tự hiển thị lại.',
+          403
+        );
+      }
+    }
+
     // Prevent seller from reopening/hiding a listing currently in an accepted/confirmed transaction
     if (!isAdmin && ['DRAFT', 'HIDDEN'].includes(status)) {
       const [activeTx] = await pool.query(
