@@ -19,7 +19,7 @@ export const Button = React.forwardRef(
     ref
   ) => {
     const baseStyles =
-      'inline-flex items-center justify-center font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed select-none active:scale-[0.98]';
+      'inline-flex items-center justify-center whitespace-nowrap shrink-0 font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed select-none active:scale-[0.98]';
 
     const variants = {
       primary: 'bg-stu-blue text-white hover:bg-stu-darkBlue focus:ring-stu-blue/50 shadow-sm',

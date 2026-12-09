@@ -9,7 +9,7 @@ export function Badge({
   size = 'md',
   ...props
 }) {
-  const baseStyles = 'inline-flex items-center font-medium rounded-full border transition-colors select-none';
+  const baseStyles = 'inline-flex items-center whitespace-nowrap shrink-0 font-medium rounded-full border transition-colors select-none';
 
   const variants = {
     default: 'bg-slate-100 text-slate-800 border-slate-200',
@@ -69,7 +69,7 @@ export function VerificationBadge({ status, className }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border shadow-2xs',
+        'inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full border shadow-2xs',
         current.classes,
         className
       )}
@@ -113,7 +113,7 @@ export function RoleBadge({ role, className }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border',
+        'inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs font-medium px-2.5 py-1 rounded-full border',
         current.classes,
         className
       )}

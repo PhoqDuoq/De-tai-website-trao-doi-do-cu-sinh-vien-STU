@@ -377,9 +377,9 @@ export function AdminListingsModerationPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500 whitespace-nowrap">
                 <th className="py-3 px-4">Mã / Hình ảnh</th>
-                <th className="py-3 px-4">Tiêu đề sản phẩm</th>
+                <th className="py-3 px-4 min-w-[260px]">Tiêu đề sản phẩm</th>
                 <th className="py-3 px-4">Giá mong muốn</th>
                 <th className="py-3 px-4">Người bán (Sinh viên STU)</th>
                 <th className="py-3 px-4">Trạng thái</th>
@@ -434,15 +434,15 @@ export function AdminListingsModerationPage() {
                       </td>
 
                       {/* Title & Category */}
-                      <td className="py-3 px-4 max-w-xs">
-                        <div className="font-bold text-slate-900 line-clamp-1 hover:text-stu-blue transition cursor-pointer" onClick={() => setPreviewListing(listing)}>
+                      <td className="py-3 px-4 min-w-[260px] max-w-[340px]">
+                        <div className="font-bold text-slate-900 line-clamp-2 hover:text-stu-blue transition cursor-pointer" onClick={() => setPreviewListing(listing)} title={listing.title}>
                           {listing.title}
                         </div>
-                        <div className="flex items-center gap-1.5 mt-1">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold whitespace-nowrap">
                             {listing.categoryName || 'Đồ dùng học tập'}
                           </span>
-                          <span className="text-[10px] text-slate-400">
+                          <span className="text-[10px] text-slate-400 whitespace-nowrap">
                             {listing.item_condition === 'BRAND_NEW' ? 'Mới 100%' : 'Đã sử dụng'}
                           </span>
                         </div>

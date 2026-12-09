@@ -141,9 +141,9 @@ export function AdminLayout({ children }) {
           )}
         >
           <div className="p-4 border-b border-slate-100">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col items-start gap-1.5">
               <RoleBadge role="ADMIN" />
-              <span className="text-xs text-slate-500 font-medium">Toàn quyền hệ thống</span>
+              <span className="text-xs text-slate-500 font-medium">Toàn quyền quản trị hệ thống</span>
             </div>
           </div>
 
