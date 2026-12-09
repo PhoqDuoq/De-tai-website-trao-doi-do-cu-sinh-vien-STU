@@ -62,7 +62,11 @@ export function ProtectedRoute({
   }
 
   // Check verified student status
-  if (requireVerifiedStudent && user.verificationStatus !== 'VERIFIED') {
+  if (
+    requireVerifiedStudent &&
+    user.verificationStatus !== 'VERIFIED' &&
+    user.verificationStatus !== 'APPROVED'
+  ) {
     return (
       <Navigate
         to="/verify-student"

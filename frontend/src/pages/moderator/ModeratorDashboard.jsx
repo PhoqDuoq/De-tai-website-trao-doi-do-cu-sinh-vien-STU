@@ -246,13 +246,21 @@ export function ModeratorDashboard() {
                             href={resolveAssetUrl(item.evidenceReference)}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-stu-blue hover:underline font-mono text-[11px] truncate block max-w-[220px]"
-                            title={item.evidenceReference}
+                            className="inline-flex items-center gap-2.5 group"
+                            title="Nhấn để xem ảnh thẻ sinh viên gốc"
                           >
-                            {item.evidenceReference}
+                            <img
+                              src={resolveAssetUrl(item.evidenceReference)}
+                              alt={`Thẻ SV ${item.studentCode || ''}`}
+                              className="w-16 h-11 rounded-lg object-cover border border-slate-200 bg-slate-100 shrink-0 group-hover:ring-2 group-hover:ring-stu-blue/40 transition"
+                              onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                            />
+                            <span className="text-stu-blue group-hover:underline font-medium text-[11px] truncate max-w-[150px]">
+                              Xem ảnh thẻ SV
+                            </span>
                           </a>
                         ) : (
-                          <span className="text-slate-400">Không có link</span>
+                          <span className="text-slate-400">Chưa tải ảnh thẻ</span>
                         )}
                       </td>
                       <td className="py-3 px-4 text-slate-500">{formatDate(item.createdAt)}</td>
