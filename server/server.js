@@ -2470,13 +2470,41 @@ app.patch('/api/v1/moderation/reports/:id', authenticateToken, requireRole('MODE
   }
 });
 
-// Submit Transaction Review (strictly requires COMPLETED & participant & 1 review per transaction)
+// Submit Transaction Review (strictly requires COMPLETED, participant, valid integer rating 1-5, comment 5-1000 chars, keyword check, anti-self & 1 review per transaction)
 app.post('/api/v1/transactions/:id/reviews', authenticateToken, async (req, res) => {
   try {
+    const txId = Number(req.params.id);
+    if (!Number.isInteger(txId) || txId <= 0) {
+      return failure(res, 'Mã giao dịch không hợp lệ', 400);
+    }
+
     const { rating, comment } = req.body;
+    const numRating = typeof rating === 'string' && rating.trim() === '' ? NaN : Number(rating);
+    if (rating === null || rating === undefined || !Number.isInteger(numRating) || numRating < 1 || numRating > 5) {
+      return failure(res, 'Số sao đánh giá không hợp lệ! Vui lòng chọn số nguyên từ 1 đến 5 sao.', 400);
+    }
+
+    const cleanComment = String(comment || '').trim();
+    if (cleanComment.length < 5 || cleanComment.length > 1000) {
+      return failure(
+        res,
+        'Vui lòng nhập nhận xét chi tiết về đối tác và sản phẩm (tối thiểu 5 ký tự, tối đa 1000 ký tự).',
+        400
+      );
+    }
+
+    const { matchedAutoReject } = await screenForbiddenKeywords(cleanComment);
+    if (matchedAutoReject) {
+      return failure(
+        res,
+        `Nội dung đánh giá vi phạm quy chế STU: chứa từ khóa bị cấm "${matchedAutoReject.keyword}". Vui lòng chỉnh sửa trước khi gửi.`,
+        400
+      );
+    }
+
     const [txs] = await pool.query(
       'SELECT id, seller_id, buyer_id, status FROM stu_transaction_db.transactions WHERE id = ?',
-      [req.params.id]
+      [txId]
     );
     if (txs.length === 0) return failure(res, 'Không tìm thấy giao dịch cần đánh giá', 404);
     const tx = txs[0];
@@ -2489,16 +2517,29 @@ app.post('/api/v1/transactions/:id/reviews', authenticateToken, async (req, res)
     }
 
     const revieweeId = req.user.id === tx.buyer_id ? tx.seller_id : tx.buyer_id;
+    if (Number(revieweeId) === Number(req.user.id)) {
+      return failure(res, 'Bạn không thể tự đánh giá chính mình!', 400);
+    }
 
+    const [dupRows] = await pool.query(
+      'SELECT id FROM stu_interaction_db.reviews WHERE transaction_id = ? AND reviewer_id = ? LIMIT 1',
+      [txId, req.user.id]
+    );
+    if (dupRows.length > 0) {
+      return failure(res, 'Bạn đã gửi đánh giá cho giao dịch này trước đó rồi, không thể đánh giá trùng lặp!', 409);
+    }
+
+    let insertId = null;
     try {
-      await pool.query(
+      const [ins] = await pool.query(
         `INSERT INTO stu_interaction_db.reviews (reviewer_id, reviewee_id, transaction_id, rating, comment)
          VALUES (?, ?, ?, ?, ?)`,
-        [req.user.id, revieweeId, req.params.id, Math.min(5, Math.max(1, Number(rating) || 5)), comment || 'Đồ dùng đúng mô tả, giao dịch nhanh gọn tại STU!']
+        [req.user.id, revieweeId, txId, numRating, cleanComment]
       );
+      insertId = ins.insertId;
     } catch (dupErr) {
       if (dupErr.code === 'ER_DUP_ENTRY') {
-        return failure(res, 'Bạn đã gửi đánh giá cho giao dịch này trước đó rồi', 400);
+        return failure(res, 'Bạn đã gửi đánh giá cho giao dịch này trước đó rồi, không thể đánh giá trùng lặp!', 409);
       }
       throw dupErr;
     }
@@ -2507,11 +2548,16 @@ app.post('/api/v1/transactions/:id/reviews', authenticateToken, async (req, res)
       await pool.query(
         `INSERT INTO stu_interaction_db.notifications (user_id, title, content, type, link_url)
          VALUES (?, 'Bạn nhận được đánh giá mới từ bạn học STU', ?, 'SYSTEM', '/profile')`,
-        [revieweeId, `${req.user.fullName} đã đánh giá ${Math.min(5, Math.max(1, Number(rating) || 5))}★ cho giao dịch vừa hoàn tất.`]
+        [revieweeId, `${req.user.fullName} đã đánh giá ${numRating}★ cho giao dịch vừa hoàn tất.`]
       );
     } catch (e) {}
 
-    return success(res, null, 'Cảm ơn bạn đã gửi đánh giá đối tác sinh viên STU!', 201);
+    return success(
+      res,
+      { id: insertId, transactionId: txId, revieweeId, rating: numRating, comment: cleanComment },
+      'Cảm ơn bạn đã gửi đánh giá đối tác sinh viên STU!',
+      201
+    );
   } catch (err) {
     return failure(res, err.message, 500);
   }

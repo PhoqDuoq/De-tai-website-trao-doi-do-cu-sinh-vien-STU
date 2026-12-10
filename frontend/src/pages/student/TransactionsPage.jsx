@@ -173,16 +173,31 @@ export function TransactionsPage() {
 
   const handleSubmitReview = async (e) => {
     e.preventDefault();
-    if (!reviewTx) return;
+    if (!reviewTx || isSubmittingReview) return;
+
+    if (!Number.isInteger(reviewRating) || reviewRating < 1 || reviewRating > 5) {
+      toast.error('Số sao đánh giá không hợp lệ! Vui lòng chọn từ 1 đến 5 sao.');
+      return;
+    }
+
+    const cleanComment = (reviewComment || '').trim();
+    if (cleanComment.length < 5 || cleanComment.length > 1000) {
+      toast.error('Vui lòng nhập nhận xét chi tiết về đối tác và sản phẩm (tối thiểu 5 ký tự, tối đa 1000 ký tự).');
+      return;
+    }
+
     setIsSubmittingReview(true);
     try {
       await apiClient.post(`/api/v1/transactions/${reviewTx.id}/reviews`, {
         rating: reviewRating,
-        comment: reviewComment || 'Giao dịch nhanh chóng, đồ dùng đúng mô tả và đối tác rất thân thiện!',
+        comment: cleanComment,
       });
       toast.success('Đã gửi đánh giá đối tác sinh viên STU thành công!');
       setTransactions((prev) =>
         prev.map((t) => (t.id === reviewTx.id ? { ...t, hasReviewed: true } : t))
+      );
+      setSelectedTx((prev) =>
+        prev && prev.id === reviewTx.id ? { ...prev, hasReviewed: true } : prev
       );
       setReviewTx(null);
       setReviewComment('');
@@ -611,14 +626,21 @@ export function TransactionsPage() {
                     )}
 
                     {selectedTx.status === 'COMPLETED' && (
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => setReviewTx(selectedTx)}
-                          className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Star className="w-4 h-4 fill-white" />
-                          <span>Đánh giá đối tác</span>
-                        </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {selectedTx.hasReviewed ? (
+                          <span className="px-4 py-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold inline-flex items-center gap-1.5">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                            <span>Đã đánh giá đối tác</span>
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => setReviewTx(selectedTx)}
+                            className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Star className="w-4 h-4 fill-white" />
+                            <span>Đánh giá đối tác</span>
+                          </button>
+                        )}
                         <button
                           onClick={() => setReceiptTx(selectedTx)}
                           className="px-4 py-2.5 rounded-xl bg-blue-50 text-stu-blue hover:bg-blue-100 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
@@ -1016,15 +1038,22 @@ export function TransactionsPage() {
               {/* Comment text */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nhận xét về đối tác & tình trạng thực tế của đồ dùng:
+                  Nhận xét về đối tác & tình trạng thực tế của đồ dùng <span className="text-rose-500">*</span>
                 </label>
                 <textarea
                   rows={3}
+                  maxLength={1000}
                   value={reviewComment}
                   onChange={(e) => setReviewComment(e.target.value)}
                   placeholder="Ví dụ: Bạn sinh viên rất đúng giờ tại Sảnh A STU, sách còn mới nguyên, giao dịch uy tín!"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm focus:border-stu-blue focus:outline-none"
                 />
+                <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1">
+                  <span>Tối thiểu 5 ký tự, không chứa từ khóa cấm</span>
+                  <span className={reviewComment.trim().length > 0 && reviewComment.trim().length < 5 ? 'text-rose-500 font-semibold' : ''}>
+                    {reviewComment.trim().length}/1000
+                  </span>
+                </div>
               </div>
 
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-[11px] text-slate-500">

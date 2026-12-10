@@ -101,8 +101,8 @@ export function ListingDetailPage() {
     if (isSubmittingReport) return;
 
     const cleanDetails = (reportForm.details || '').trim();
-    if (cleanDetails.length < 10) {
-      toast.error('Vui lòng mô tả chi tiết bằng chứng vi phạm (tối thiểu 10 ký tự).');
+    if (cleanDetails.length < 10 || cleanDetails.length > 2000) {
+      toast.error('Vui lòng mô tả chi tiết bằng chứng vi phạm (tối thiểu 10 ký tự, tối đa 2000 ký tự).');
       return;
     }
 
