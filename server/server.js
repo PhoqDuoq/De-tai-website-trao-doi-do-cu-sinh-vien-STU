@@ -12,7 +12,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const UPLOADS_ROOT = path.join(__dirname, 'uploads');
 
-for (const folder of ['listings', 'avatars', 'verifications', 'chat']) {
+for (const folder of ['listings', 'avatars', 'verifications', 'chat', 'reports']) {
   fs.mkdirSync(path.join(UPLOADS_ROOT, folder), { recursive: true });
 }
 
@@ -145,7 +145,7 @@ function requireRole(...allowedRoles) {
 // ==========================================
 // 0. FILE UPLOAD & STATIC SERVING ENDPOINTS
 // ==========================================
-const ALLOWED_UPLOAD_FOLDERS = new Set(['listings', 'avatars', 'verifications', 'chat']);
+const ALLOWED_UPLOAD_FOLDERS = new Set(['listings', 'avatars', 'verifications', 'chat', 'reports']);
 
 app.post('/api/v1/uploads/base64', authenticateToken, async (req, res) => {
   try {
@@ -224,6 +224,7 @@ async function initDatabaseDefaults() {
       "ALTER TABLE stu_identity_db.users ADD COLUMN student_class VARCHAR(50) NULL DEFAULT 'D22_TH01'",
       "ALTER TABLE stu_identity_db.users ADD COLUMN bio TEXT NULL",
       "ALTER TABLE stu_identity_db.user_verifications MODIFY COLUMN status VARCHAR(50) NOT NULL DEFAULT 'PENDING'",
+      "ALTER TABLE stu_moderation_db.reports MODIFY COLUMN evidence_image_url VARCHAR(500) NULL",
     ]) {
       try { await pool.query(alterSql); } catch (e) {}
     }
@@ -2235,6 +2236,20 @@ app.post('/api/v1/reports', authenticateToken, async (req, res) => {
       return failure(res, 'Lý do báo cáo vi phạm không hợp lệ', 400);
     }
 
+    // Optional evidence image URL validation (allowed to be empty/null)
+    let cleanEvidenceUrl = null;
+    if (evidenceImageUrl !== undefined && evidenceImageUrl !== null && String(evidenceImageUrl).trim() !== '') {
+      const candidate = String(evidenceImageUrl).trim();
+      if (candidate.length > 500 || !/^(https?:\/\/|\/api\/v1\/uploads\/)/i.test(candidate)) {
+        return failure(
+          res,
+          'Đường dẫn ảnh bằng chứng không hợp lệ! Vui lòng tải ảnh từ thiết bị hoặc cung cấp URL http(s) tối đa 500 ký tự.',
+          400
+        );
+      }
+      cleanEvidenceUrl = candidate;
+    }
+
     // Prevent self-reporting & verify target exists
     if (cleanTargetType === 'USER') {
       if (numTargetId === req.user.id) {
@@ -2269,7 +2284,7 @@ app.post('/api/v1/reports', authenticateToken, async (req, res) => {
       `INSERT INTO stu_moderation_db.reports
        (reporter_id, target_type, target_id, reason, details, evidence_image_url, status)
        VALUES (?, ?, ?, ?, ?, ?, 'PENDING')`,
-      [req.user.id, cleanTargetType, numTargetId, reason, cleanDetails, evidenceImageUrl || null]
+      [req.user.id, cleanTargetType, numTargetId, reason, cleanDetails, cleanEvidenceUrl]
     );
 
     // Notify moderators
@@ -2284,7 +2299,12 @@ app.post('/api/v1/reports', authenticateToken, async (req, res) => {
       }
     } catch (e) {}
 
-    return success(res, { id: result.insertId }, 'Đã gửi báo cáo vi phạm đến Ban Kiểm Duyệt STU!', 201);
+    return success(
+      res,
+      { id: result.insertId, evidenceImageUrl: cleanEvidenceUrl },
+      'Đã gửi báo cáo vi phạm đến Ban Kiểm Duyệt STU!',
+      201
+    );
   } catch (err) {
     return failure(res, err.message, 500);
   }

@@ -15,9 +15,12 @@ import {
   Tag,
   Share2,
   AlertTriangle,
+  UploadCloud,
+  Trash2,
+  Image as ImageIcon,
   X
 } from 'lucide-react';
-import { apiClient, resolveAssetUrl, extractErrorMessage } from '@/api/client';
+import { apiClient, resolveAssetUrl, extractErrorMessage, uploadImageFile } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/hooks/useAuth';
 import { formatVND, formatDate } from '@/lib/utils';
@@ -35,10 +38,12 @@ export function ListingDetailPage() {
   const [activeImage, setActiveImage] = useState('');
   const [showReportModal, setShowReportModal] = useState(false);
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+  const [isUploadingEvidence, setIsUploadingEvidence] = useState(false);
 
   const [reportForm, setReportForm] = useState({
     reason: 'SPAM',
     details: '',
+    evidenceImageUrl: '',
   });
 
   useEffect(() => {
@@ -96,13 +101,45 @@ export function ListingDetailPage() {
     setShowReportModal(true);
   };
 
+  const handleEvidenceFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!/^image\/(jpeg|jpg|png|webp|gif)$/i.test(file.type)) {
+      toast.error('Chỉ chấp nhận ảnh định dạng JPG, PNG, WEBP hoặc GIF.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Dung lượng ảnh bằng chứng không được vượt quá 5MB.');
+      e.target.value = '';
+      return;
+    }
+    setIsUploadingEvidence(true);
+    try {
+      const url = await uploadImageFile(file, 'reports');
+      setReportForm((prev) => ({ ...prev, evidenceImageUrl: url }));
+      toast.success('Đã đính kèm ảnh bằng chứng thành công!');
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Không thể tải ảnh bằng chứng lên hệ thống'));
+    } finally {
+      setIsUploadingEvidence(false);
+      e.target.value = '';
+    }
+  };
+
   const handleReportSubmit = async (e) => {
     e.preventDefault();
-    if (isSubmittingReport) return;
+    if (isSubmittingReport || isUploadingEvidence) return;
 
     const cleanDetails = (reportForm.details || '').trim();
     if (cleanDetails.length < 10 || cleanDetails.length > 2000) {
       toast.error('Vui lòng mô tả chi tiết bằng chứng vi phạm (tối thiểu 10 ký tự, tối đa 2000 ký tự).');
+      return;
+    }
+
+    const cleanEvidence = (reportForm.evidenceImageUrl || '').trim();
+    if (cleanEvidence && !/^(https?:\/\/|\/api\/v1\/uploads\/)/i.test(cleanEvidence)) {
+      toast.error('Đường dẫn ảnh bằng chứng không hợp lệ.');
       return;
     }
 
@@ -113,9 +150,10 @@ export function ListingDetailPage() {
         targetId: Number(id),
         reason: reportForm.reason,
         details: cleanDetails,
+        evidenceImageUrl: cleanEvidence || null,
       });
       toast.success('Báo cáo vi phạm đã được gửi đến Ban Kiểm Duyệt STU. Cảm ơn bạn!');
-      setReportForm({ reason: 'SPAM', details: '' });
+      setReportForm({ reason: 'SPAM', details: '', evidenceImageUrl: '' });
       setShowReportModal(false);
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Không thể gửi báo cáo vi phạm'));
@@ -405,10 +443,11 @@ export function ListingDetailPage() {
       {/* REPORT VIOLATION MODAL */}
       {showReportModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white max-w-md w-full rounded-3xl p-6 shadow-2xl border border-slate-200 relative animate-in zoom-in-95">
+          <div className="bg-white max-w-lg w-full max-h-[90vh] overflow-y-auto rounded-3xl p-6 shadow-2xl border border-slate-200 relative animate-in zoom-in-95">
             <button
+              type="button"
               onClick={() => setShowReportModal(false)}
-              className="absolute top-4 right-4 p-1 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition"
+              className="absolute top-4 right-4 p-1 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -445,28 +484,84 @@ export function ListingDetailPage() {
                 </label>
                 <textarea
                   rows="3"
+                  maxLength={2000}
                   value={reportForm.details}
                   onChange={(e) => setReportForm({ ...reportForm, details: e.target.value })}
                   placeholder="Ghi rõ thông tin để kiểm duyệt viên đối soát..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm focus:border-rose-500 focus:outline-none"
                   required
                 />
+                <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1">
+                  <span>Tối thiểu 10 ký tự</span>
+                  <span className={reportForm.details.trim().length > 0 && reportForm.details.trim().length < 10 ? 'text-rose-500 font-semibold' : ''}>
+                    {reportForm.details.trim().length}/2000
+                  </span>
+                </div>
+              </div>
+
+              {/* Optional Evidence Image Upload */}
+              <div>
+                <label className="flex items-center justify-between text-xs font-bold text-slate-700 mb-1.5">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5 text-rose-500" />
+                    Hình ảnh bằng chứng
+                  </span>
+                  <span className="text-[11px] font-medium text-slate-400">(Không bắt buộc)</span>
+                </label>
+
+                {reportForm.evidenceImageUrl ? (
+                  <div className="relative rounded-2xl border border-slate-200 bg-slate-50 p-2.5 space-y-2">
+                    <img
+                      src={resolveAssetUrl(reportForm.evidenceImageUrl)}
+                      alt="Ảnh bằng chứng vi phạm"
+                      className="w-full max-h-44 object-contain rounded-xl bg-white border border-slate-100"
+                    />
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-emerald-700 font-semibold truncate">Đã đính kèm ảnh bằng chứng</span>
+                      <button
+                        type="button"
+                        onClick={() => setReportForm((prev) => ({ ...prev, evidenceImageUrl: '' }))}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Xóa ảnh
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <label className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-200 hover:border-rose-400 hover:bg-rose-50/40 px-4 py-4 text-center transition cursor-pointer ${isUploadingEvidence ? 'opacity-60 pointer-events-none' : ''}`}>
+                    <UploadCloud className="w-6 h-6 text-rose-500" />
+                    <span className="text-xs font-semibold text-slate-700">
+                      {isUploadingEvidence ? 'Đang tải ảnh bằng chứng lên...' : 'Chọn ảnh chụp màn hình / bằng chứng từ thiết bị'}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      JPG, PNG, WEBP, GIF • tối đa 5MB (có thể bỏ trống)
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      onChange={handleEvidenceFileUpload}
+                      disabled={isUploadingEvidence}
+                      className="hidden"
+                    />
+                  </label>
+                )}
               </div>
 
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowReportModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold"
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmittingReport}
+                  disabled={isSubmittingReport || isUploadingEvidence}
                   className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
                 >
-                  {isSubmittingReport ? 'Đang gửi...' : 'Gửi báo cáo vi phạm'}
+                  {isSubmittingReport ? 'Đang gửi...' : isUploadingEvidence ? 'Đang tải ảnh...' : 'Gửi báo cáo vi phạm'}
                 </button>
               </div>
             </form>
