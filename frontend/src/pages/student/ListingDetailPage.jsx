@@ -23,7 +23,7 @@ import {
 import { apiClient, resolveAssetUrl, extractErrorMessage, uploadImageFile } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/hooks/useAuth';
-import { formatVND, formatDate } from '@/lib/utils';
+import { formatVND, formatDate, hasRole } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 
 export function ListingDetailPage() {
@@ -31,6 +31,36 @@ export function ListingDetailPage() {
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
   const { toast } = useToast();
+
+  const isStaff = hasRole(user?.roles || [], 'ADMIN') || hasRole(user?.roles || [], 'MODERATOR');
+  const isUnverifiedStudent =
+    isAuthenticated &&
+    Boolean(user) &&
+    !isStaff &&
+    user.verificationStatus !== 'VERIFIED' &&
+    user.verificationStatus !== 'APPROVED';
+
+  const handleTradingAction = (targetUrl, actionLabel) => {
+    if (!isAuthenticated) {
+      toast.warning(`Vui lòng đăng nhập tài khoản sinh viên STU để ${actionLabel}.`);
+      navigate('/login', { state: { from: { pathname: `/listings/${id}` } } });
+      return;
+    }
+    if (isUnverifiedStudent) {
+      toast.warning(
+        'Tài khoản của bạn chưa được xác thực thẻ sinh viên STU nên chưa thể mua bán hay nhắn tin thương lượng!'
+      );
+      navigate('/verify-student', {
+        state: {
+          from: { pathname: `/listings/${id}` },
+          message:
+            'Tài khoản chưa xác thực thẻ sinh viên STU không thể nhắn tin thương lượng hoặc đặt lịch hẹn mua bán. Vui lòng nộp ảnh thẻ SV để Ban Kiểm Duyệt xét duyệt!',
+        },
+      });
+      return;
+    }
+    navigate(targetUrl);
+  };
 
   const [listing, setListing] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -269,13 +299,14 @@ export function ListingDetailPage() {
                   <Clock className="w-3.5 h-3.5 text-stu-blue shrink-0" />
                   <span><strong>Thời gian hẹn gặp:</strong> {displayMeetupTime}</span>
                 </span>
-                <Link
-                  to={`/messages?listingId=${listing.id}`}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-stu-blue hover:underline shrink-0"
+                <button
+                  type="button"
+                  onClick={() => handleTradingAction(`/messages?listingId=${listing.id}`, 'nhắn tin thương lượng')}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-stu-blue hover:underline shrink-0 cursor-pointer"
                 >
                   <MessageSquare className="w-3 h-3" />
                   <span>Mở chat</span>
-                </Link>
+                </button>
               </div>
             </div>
           </div>
@@ -326,31 +357,52 @@ export function ListingDetailPage() {
                     <span className="font-bold text-stu-blue">{displayMeetupTime}</span>
                   </span>
                 </div>
-                <Link
-                  to={`/messages?listingId=${listing.id}`}
+                <button
+                  type="button"
+                  onClick={() => handleTradingAction(`/messages?listingId=${listing.id}`, 'nhắn tin thương lượng')}
                   className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-stu-blue hover:bg-stu-darkBlue text-white text-xs font-bold transition shadow-xs shrink-0 cursor-pointer"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
                   <span>Mở nhanh Chat</span>
-                </Link>
+                </button>
               </div>
             </div>
 
+            {isUnverifiedStudent && (
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-amber-900">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="text-xs space-y-1">
+                  <p className="font-bold">Tài khoản chưa xác thực sinh viên STU</p>
+                  <p className="text-[11px] text-amber-800 leading-relaxed">
+                    Bạn chỉ có thể xem tin đăng. Vui lòng{' '}
+                    <Link to="/verify-student" className="font-bold underline text-stu-blue">
+                      xác thực thẻ sinh viên STU
+                    </Link>{' '}
+                    để mở khóa mua hàng, nhắn tin thương lượng và đăng tin bán.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Action Buttons */}
             <div className="space-y-2.5 pt-2">
-              <Link to={`/messages?listingId=${listing.id}`} className="block w-full">
-                <button className="w-full py-3 px-4 rounded-xl bg-stu-blue hover:bg-stu-darkBlue text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-xs cursor-pointer">
-                  <MessageSquare className="w-4 h-4" />
-                  <span>Nhắn tin thương lượng với người bán</span>
-                </button>
-              </Link>
+              <button
+                type="button"
+                onClick={() => handleTradingAction(`/messages?listingId=${listing.id}`, 'nhắn tin thương lượng')}
+                className="w-full py-3 px-4 rounded-xl bg-stu-blue hover:bg-stu-darkBlue text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+              >
+                <MessageSquare className="w-4 h-4" />
+                <span>Nhắn tin thương lượng với người bán</span>
+              </button>
 
-              <Link to={`/transactions?listingId=${listing.id}`} className="block w-full">
-                <button className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-xs cursor-pointer">
-                  <Handshake className="w-4 h-4" />
-                  <span>Đề nghị hẹn gặp tại STU</span>
-                </button>
-              </Link>
+              <button
+                type="button"
+                onClick={() => handleTradingAction(`/transactions?listingId=${listing.id}`, 'đề nghị hẹn gặp mua hàng')}
+                className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+              >
+                <Handshake className="w-4 h-4" />
+                <span>Đề nghị hẹn gặp tại STU</span>
+              </button>
 
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button

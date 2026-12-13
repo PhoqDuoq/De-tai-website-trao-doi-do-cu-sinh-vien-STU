@@ -142,6 +142,25 @@ function requireRole(...allowedRoles) {
   };
 }
 
+// Verified Student Guard Middleware (unverified STUDENT cannot buy, sell, negotiate or boost listings)
+function requireVerifiedStudent(req, res, next) {
+  if (!req.user) {
+    return failure(res, 'Chưa xác thực người dùng', 401);
+  }
+  if (req.user.role === 'ADMIN' || req.user.role === 'MODERATOR') {
+    return next();
+  }
+  const vs = String(req.user.verificationStatus || 'UNVERIFIED').toUpperCase();
+  if (vs !== 'APPROVED' && vs !== 'VERIFIED') {
+    return failure(
+      res,
+      'Tài khoản của bạn chưa được xác thực thẻ sinh viên STU! Vui lòng hoàn tất xác thực thẻ SV và chờ Ban Kiểm Duyệt phê duyệt trước khi đăng tin bán hoặc thực hiện giao dịch mua bán.',
+      403
+    );
+  }
+  return next();
+}
+
 // ==========================================
 // 0. FILE UPLOAD & STATIC SERVING ENDPOINTS
 // ==========================================
@@ -1072,7 +1091,7 @@ async function screenForbiddenKeywords(text) {
 }
 
 // Create New Listing (with strict validation & forbidden_keywords auto-screening)
-app.post('/api/v1/listings', authenticateToken, async (req, res) => {
+app.post('/api/v1/listings', authenticateToken, requireVerifiedStudent, async (req, res) => {
   try {
     const {
       categoryId,
@@ -1247,7 +1266,7 @@ app.post('/api/v1/listings', authenticateToken, async (req, res) => {
 });
 
 // Update Status (SOLD, HIDDEN, ACTIVE, DRAFT, PENDING_APPROVAL) with strict ownership, enum & moderation guard
-app.patch('/api/v1/listings/:id/status', authenticateToken, async (req, res) => {
+app.patch('/api/v1/listings/:id/status', authenticateToken, requireVerifiedStudent, async (req, res) => {
   try {
     const { status } = req.body;
     const listingId = Number(req.params.id);
@@ -1331,7 +1350,7 @@ app.patch('/api/v1/listings/:id/status', authenticateToken, async (req, res) => 
 });
 
 // Update Listing Details (Title, Description, Price, Status) with full validation & keyword re-screening
-app.put('/api/v1/listings/:id', authenticateToken, async (req, res) => {
+app.put('/api/v1/listings/:id', authenticateToken, requireVerifiedStudent, async (req, res) => {
   try {
     const listingId = Number(req.params.id);
     if (!Number.isInteger(listingId) || listingId <= 0) {
@@ -1645,7 +1664,7 @@ app.get('/api/v1/conversations', authenticateToken, async (req, res) => {
 });
 
 // Create or get conversation for a listing
-app.post('/api/v1/conversations', authenticateToken, async (req, res) => {
+app.post('/api/v1/conversations', authenticateToken, requireVerifiedStudent, async (req, res) => {
   try {
     const { listingId } = req.body;
     if (!listingId) return failure(res, 'Vui lòng cung cấp mã sản phẩm (listingId)');
@@ -1746,7 +1765,7 @@ app.get('/api/v1/conversations/:id/messages', authenticateToken, async (req, res
 });
 
 // Send a message (supports TEXT, IMAGE, LOCATION)
-app.post('/api/v1/conversations/:id/messages', authenticateToken, async (req, res) => {
+app.post('/api/v1/conversations/:id/messages', authenticateToken, requireVerifiedStudent, async (req, res) => {
   try {
     const convId = req.params.id;
     const { content, messageType = 'TEXT' } = req.body;
@@ -1910,7 +1929,7 @@ app.get('/api/v1/transactions/:id/timeline', authenticateToken, async (req, res)
   }
 });
 
-app.patch('/api/v1/transactions/:id/status', authenticateToken, async (req, res) => {
+app.patch('/api/v1/transactions/:id/status', authenticateToken, requireVerifiedStudent, async (req, res) => {
   try {
     const { status, cancelReason, note } = req.body;
     const txId = req.params.id;
@@ -2007,7 +2026,7 @@ app.get('/api/v1/billing/packages', async (req, res) => {
   }
 });
 
-app.post('/api/v1/billing/boost', authenticateToken, async (req, res) => {
+app.post('/api/v1/billing/boost', authenticateToken, requireVerifiedStudent, async (req, res) => {
   try {
     const { listingId, packageId } = req.body;
     if (!listingId) {
@@ -2071,7 +2090,7 @@ app.post('/api/v1/billing/boost', authenticateToken, async (req, res) => {
   }
 });
 
-app.post('/api/v1/transactions', authenticateToken, async (req, res) => {
+app.post('/api/v1/transactions', authenticateToken, requireVerifiedStudent, async (req, res) => {
   try {
     const { listingId, agreedPrice, meetingLocation, meetingTime, transactionType = 'BUY_SELL' } = req.body;
     if (!listingId) return failure(res, 'Thiếu thông tin sản phẩm cần hẹn gặp', 400);
@@ -2491,7 +2510,7 @@ app.patch('/api/v1/moderation/reports/:id', authenticateToken, requireRole('MODE
 });
 
 // Submit Transaction Review (strictly requires COMPLETED, participant, valid integer rating 1-5, comment 5-1000 chars, keyword check, anti-self & 1 review per transaction)
-app.post('/api/v1/transactions/:id/reviews', authenticateToken, async (req, res) => {
+app.post('/api/v1/transactions/:id/reviews', authenticateToken, requireVerifiedStudent, async (req, res) => {
   try {
     const txId = Number(req.params.id);
     if (!Number.isInteger(txId) || txId <= 0) {
