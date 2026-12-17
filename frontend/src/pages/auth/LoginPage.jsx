@@ -131,7 +131,7 @@ export function LoginPage() {
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <Input
               label="Email hoặc Mã số sinh viên"
-              placeholder="VD: DH52001234 hoặc student@stu.edu.vn"
+              placeholder="VD: DH52201229 hoặc dh52201229@student.stu.edu.vn"
               required
               leftIcon={<Mail className="w-4 h-4" />}
               error={errors.emailOrStudentCode?.message}

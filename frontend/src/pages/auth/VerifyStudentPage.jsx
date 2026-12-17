@@ -244,7 +244,7 @@ export function VerifyStudentPage() {
               <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
                 <Input
                   label="Mã số sinh viên (MSSV)"
-                  placeholder="VD: DH52001234"
+                  placeholder="VD: DH52201229"
                   required
                   leftIcon={<GraduationCap className="w-4 h-4" />}
                   error={errors.studentCode?.message}
@@ -272,7 +272,7 @@ export function VerifyStudentPage() {
                 <div className="space-y-1.5">
                   <Input
                     label="Liên kết ảnh minh chứng thẻ sinh viên"
-                    placeholder="VD: https://storage.stu.edu.vn/cards/DH52001234.jpg"
+                    placeholder="VD: https://storage.stu.edu.vn/cards/DH52201229.jpg"
                     required
                     leftIcon={<ImageIcon className="w-4 h-4" />}
                     helperText="Cung cấp URL hình ảnh thẻ sinh viên hoặc biên nhận học phí có MSSV"
