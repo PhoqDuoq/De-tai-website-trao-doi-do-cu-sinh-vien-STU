@@ -91,15 +91,10 @@ export function ModeratorTransactionsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <Handshake className="w-7 h-7 text-stu-blue" />
-            <span>Kiểm Duyệt Giao Dịch & Hẹn Gặp STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Theo dõi các lịch hẹn giao dịch tại trường và hỗ trợ xử lý khi phát sinh tranh chấp.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <Handshake className="w-7 h-7 text-stu-blue" />
+          <span>Quản lý giao dịch</span>
+        </h1>
         <Button variant="outline" size="sm" onClick={fetchTransactions} isLoading={isLoading} leftIcon={<RefreshCw className="w-4 h-4" />}>
           Làm mới
         </Button>

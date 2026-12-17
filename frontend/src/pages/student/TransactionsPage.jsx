@@ -842,7 +842,7 @@ export function TransactionsPage() {
                 <ShieldCheck className="w-4 h-4" />
                 <span>Đã xác nhận trao đổi trực tiếp tại 180 Cao Lỗ, STU</span>
               </div>
-              <p>Biên nhận điện tử được tạo tự động bởi hệ thống Luận văn STU 2026.</p>
+              <p>Biên nhận điện tử tạo bởi STU Market.</p>
             </div>
 
             <div className="mt-5 flex gap-2">

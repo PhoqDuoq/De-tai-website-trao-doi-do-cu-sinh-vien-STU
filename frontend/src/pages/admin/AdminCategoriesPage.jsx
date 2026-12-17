@@ -238,15 +238,10 @@ export function AdminCategoriesPage() {
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
-            <Layers className="w-7 h-7 text-rose-600" />
-            <span>Quản Lý Danh Mục Hàng Hóa STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Quản lý danh mục hàng hóa hiển thị trên sàn trao đổi sinh viên STU.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
+          <Layers className="w-7 h-7 text-rose-600" />
+          <span>Quản lý danh mục</span>
+        </h1>
 
         <div className="flex items-center gap-2 shrink-0">
           <Button variant="outline" size="sm" onClick={fetchCategories} disabled={isLoading} className="gap-1.5">

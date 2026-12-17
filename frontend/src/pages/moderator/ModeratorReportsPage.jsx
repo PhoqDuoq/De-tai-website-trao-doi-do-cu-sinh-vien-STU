@@ -168,23 +168,27 @@ export function ModeratorReportsPage() {
     }
   };
 
+  const REASON_LABELS = {
+    FRAUD_SCAM: 'Nghi vấn gian lận / lừa đảo',
+    SPAM: 'Tin rác / Đã bán',
+    PROHIBITED_GOODS: 'Hàng cấm theo quy định',
+    OFFENSIVE_CONTENT: 'Nội dung phản cảm',
+    INAPPROPRIATE_BEHAVIOR: 'Hành vi không phù hợp',
+    OTHER: 'Lý do khác',
+  };
+
   const filteredReports = reports.filter((r) => (filterStatus === 'ALL' ? true : r.status === filterStatus));
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <AlertTriangle className="w-7 h-7 text-rose-600" />
-            <span>Xử Lý Báo Cáo Vi Phạm Từ Sinh Viên STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Danh sách báo cáo vi phạm từ sinh viên để kiểm duyệt viên xem xét và xử lý.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <AlertTriangle className="w-7 h-7 text-rose-600" />
+          <span>Báo cáo vi phạm</span>
+        </h1>
 
         <Button variant="outline" size="sm" onClick={fetchReports} isLoading={isLoading} leftIcon={<RefreshCw className="w-4 h-4" />}>
-          Làm mới danh sách
+          Làm mới
         </Button>
       </div>
 
@@ -257,20 +261,20 @@ export function ModeratorReportsPage() {
               ) : (
                 filteredReports.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50/80 transition">
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 min-w-[150px]">
                       <div className="font-bold text-slate-900">{r.reporterName || 'Sinh viên STU'}</div>
                       <div className="text-[11px] font-mono text-slate-400">
                         {r.reporterStudentCode ? `MSSV: ${r.reporterStudentCode}` : 'Sinh viên'}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 min-w-[180px]">
                       <div className="font-bold text-slate-900">{r.listingTitle || r.targetUserName || `Đối tượng #${r.target_id}`}</div>
                       <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-mono">
-                        {r.target_type} #{r.target_id}
+                        Tin #{r.target_id}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 max-w-xs">
-                      <span className="font-bold text-rose-600 block text-xs">{r.reason}</span>
+                    <td className="py-3.5 px-4 min-w-[260px] max-w-sm">
+                      <span className="font-bold text-rose-600 block text-xs">{REASON_LABELS[r.reason] || r.reason}</span>
                       <p className="text-slate-600 text-xs mt-0.5 line-clamp-3">{r.details}</p>
                       {r.evidence_image_url ? (
                         <button

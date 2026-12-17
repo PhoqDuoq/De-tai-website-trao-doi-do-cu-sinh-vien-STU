@@ -27,7 +27,7 @@ export function AdminLayout({ children }) {
 
   const navItems = [
     {
-      title: 'Tổng quan hệ thống',
+      title: 'Tổng quan',
       path: '/admin',
       icon: <LayoutDashboard className="w-4 h-4" />,
       exact: true,
@@ -38,27 +38,27 @@ export function AdminLayout({ children }) {
       icon: <Users className="w-4 h-4" />,
     },
     {
-      title: 'Kiểm duyệt tin đăng',
+      title: 'Duyệt tin đăng',
       path: '/admin/listings',
       icon: <ClipboardCheck className="w-4 h-4" />,
     },
     {
-      title: 'Danh mục hàng hoá',
+      title: 'Danh mục hàng hóa',
       path: '/admin/categories',
       icon: <Layers className="w-4 h-4" />,
     },
     {
-      title: 'Gói phí đăng tin & Niêm yết',
+      title: 'Gói đẩy tin',
       path: '/admin/billing',
       icon: <CreditCard className="w-4 h-4" />,
     },
     {
-      title: 'Thống kê & Báo cáo hệ thống',
+      title: 'Thống kê',
       path: '/admin/analytics',
       icon: <BarChart3 className="w-4 h-4" />,
     },
     {
-      title: 'Nhật ký kiểm toán & Hệ thống',
+      title: 'Lịch sử hoạt động',
       path: '/admin/logs',
       icon: <FileText className="w-4 h-4" />,
     },
@@ -86,14 +86,11 @@ export function AdminLayout({ children }) {
               <div className="w-9 h-9 rounded-lg bg-rose-600 flex items-center justify-center text-white shadow-inner">
                 <ShieldAlert className="w-5 h-5" />
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold tracking-tight text-white text-base">STU ADMIN</span>
-                  <span className="bg-rose-950 text-rose-300 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-rose-800">
-                    QUẢN TRỊ VIÊN
-                  </span>
-                </div>
-                <p className="text-[10px] text-slate-400">Quản trị hệ thống STU Market</p>
+              <div className="flex items-center gap-2">
+                <span className="font-bold tracking-tight text-white text-base">STU MARKET</span>
+                <span className="bg-rose-950 text-rose-300 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-rose-800">
+                  QUẢN TRỊ
+                </span>
               </div>
             </div>
           </div>
@@ -104,7 +101,7 @@ export function AdminLayout({ children }) {
               className="hidden sm:inline-flex items-center gap-1.5 text-xs text-indigo-300 hover:text-white bg-indigo-950/80 hover:bg-indigo-900 px-3 py-1.5 rounded-lg border border-indigo-800 transition-colors"
             >
               <Shield className="w-3.5 h-3.5" />
-              <span>Cổng Moderator</span>
+              <span>Kiểm duyệt</span>
             </Link>
 
             <Link
@@ -112,13 +109,13 @@ export function AdminLayout({ children }) {
               className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Về Sàn Sinh Viên</span>
+              <span>Về trang chủ</span>
             </Link>
 
             <div className="flex items-center gap-2 pl-3 border-l border-slate-800">
               <div className="text-right hidden sm:block">
                 <p className="text-xs font-semibold text-white leading-tight">{user?.fullName}</p>
-                <p className="text-[10px] text-rose-400 leading-tight">Admin Hệ thống</p>
+                <p className="text-[10px] text-rose-400 leading-tight">Quản trị viên</p>
               </div>
               <button
                 onClick={handleLogout}
@@ -141,10 +138,7 @@ export function AdminLayout({ children }) {
           )}
         >
           <div className="p-4 border-b border-slate-100">
-            <div className="flex flex-col items-start gap-1.5">
-              <RoleBadge role="ADMIN" />
-              <span className="text-xs text-slate-500 font-medium">Quản trị hệ thống</span>
-            </div>
+            <RoleBadge role="ADMIN" />
           </div>
 
           <nav className="flex-1 p-3 space-y-1 overflow-y-auto">

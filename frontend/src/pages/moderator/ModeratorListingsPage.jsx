@@ -112,15 +112,10 @@ export function ModeratorListingsPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <FileCheck className="w-7 h-7 text-indigo-600" />
-            <span>Kiểm Duyệt Tin Đăng Sản Phẩm Sinh Viên STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Kiểm tra và duyệt tin đăng của sinh viên trước khi hiển thị công khai trên sàn.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <FileCheck className="w-7 h-7 text-indigo-600" />
+          <span>Duyệt tin đăng</span>
+        </h1>
 
         <Button
           variant="outline"
@@ -194,7 +189,7 @@ export function ModeratorListingsPage() {
               {isLoading ? (
                 <tr>
                   <td colSpan="6" className="py-8 text-center text-slate-400">
-                    Đang tải danh sách bài đăng từ MySQL...
+                    Đang tải danh sách bài đăng...
                   </td>
                 </tr>
               ) : filteredListings.length === 0 ? (

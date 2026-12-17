@@ -504,18 +504,15 @@ export function ListingDetailPage() {
               <X className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2 text-rose-600 mb-1">
+            <div className="flex items-center gap-2 text-rose-600 mb-4">
               <AlertTriangle className="w-5 h-5" />
               <h3 className="text-lg font-bold">Báo cáo vi phạm tin đăng</h3>
             </div>
-            <p className="text-xs text-slate-500 mb-4">
-              Báo cáo sẽ được gửi đến kiểm duyệt viên để xem xét và xử lý.
-            </p>
 
             <form onSubmit={handleReportSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Lý do vi phạm *
+                  Lý do báo cáo *
                 </label>
                 <select
                   value={reportForm.reason}
@@ -532,14 +529,14 @@ export function ListingDetailPage() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Mô tả chi tiết bằng chứng vi phạm *
+                  Nội dung báo cáo *
                 </label>
                 <textarea
                   rows="3"
                   maxLength={2000}
                   value={reportForm.details}
                   onChange={(e) => setReportForm({ ...reportForm, details: e.target.value })}
-                  placeholder="Ghi rõ thông tin để kiểm duyệt viên đối soát..."
+                  placeholder="Ví dụ: Sản phẩm không đúng mô tả, người bán yêu cầu chuyển cọc trước..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm focus:border-rose-500 focus:outline-none"
                   required
                 />

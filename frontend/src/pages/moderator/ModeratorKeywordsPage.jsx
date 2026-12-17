@@ -110,15 +110,10 @@ export function ModeratorKeywordsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <Filter className="w-7 h-7 text-purple-600" />
-            <span>Quản Lý Bộ Lọc Từ Khóa Cấm STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Quản lý danh sách từ khóa cần tự động chặn hoặc gắn cờ cảnh báo khi sinh viên đăng tin.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <Filter className="w-7 h-7 text-purple-600" />
+          <span>Từ khóa cấm</span>
+        </h1>
         <Button variant="outline" size="sm" onClick={fetchKeywords} isLoading={isLoading} leftIcon={<RefreshCw className="w-4 h-4" />}>
           Làm mới
         </Button>
@@ -129,7 +124,7 @@ export function ModeratorKeywordsPage() {
         <form onSubmit={handleAdd} className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs space-y-4">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Plus className="w-4 h-4 text-purple-600" />
-            <span>Thêm từ khóa cấm mới vào MySQL (`stu_moderation_db`)</span>
+            <span>Thêm từ khóa cấm</span>
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input

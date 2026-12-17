@@ -179,12 +179,12 @@ export function LoginPage() {
             </Button>
           </form>
 
-          {/* Demo RBAC Quick Login Panel for Thesis Defense */}
+          {/* Quick Login Panel */}
           <div className="mt-6 pt-5 border-t border-slate-100">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>Tài khoản mẫu kiểm thử phân quyền (RBAC Demo)</span>
+                <span>Đăng nhập nhanh</span>
               </span>
             </div>
 
@@ -198,13 +198,13 @@ export function LoginPage() {
               >
                 <div className="flex items-center gap-1.5 text-stu-blue font-bold text-xs">
                   <ShoppingBag className="w-4 h-4 shrink-0" />
-                  <span>Người mua (STU)</span>
+                  <span>Người mua</span>
                 </div>
                 <div className="text-[10px] text-slate-600 font-semibold mt-0.5 truncate">
                   Hà Thiên Phúc
                 </div>
                 <div className="text-[9px] bg-blue-100 text-blue-700 px-1.5 py-0.2 rounded font-mono font-bold mt-1 inline-block">
-                  DH52201642
+                  DH52201229
                 </div>
               </button>
 
@@ -217,13 +217,13 @@ export function LoginPage() {
               >
                 <div className="flex items-center gap-1.5 text-emerald-700 font-bold text-xs">
                   <Store className="w-4 h-4 shrink-0" />
-                  <span>Người bán (STU)</span>
+                  <span>Người bán</span>
                 </div>
                 <div className="text-[10px] text-slate-600 font-semibold mt-0.5 truncate">
                   Dương Hoài Phong
                 </div>
                 <div className="text-[9px] bg-emerald-100 text-emerald-700 px-1.5 py-0.2 rounded font-mono font-bold mt-1 inline-block">
-                  DH52200413
+                  DH52201205
                 </div>
               </button>
 
@@ -236,7 +236,7 @@ export function LoginPage() {
               >
                 <div className="flex items-center gap-1.5 text-purple-700 font-bold text-xs">
                   <UserCheck className="w-4 h-4 shrink-0" />
-                  <span>Duyệt tin (Demo)</span>
+                  <span>Sinh viên</span>
                 </div>
                 <div className="text-[10px] text-slate-600 font-semibold mt-0.5 truncate">
                   Nguyễn Trung Hậu

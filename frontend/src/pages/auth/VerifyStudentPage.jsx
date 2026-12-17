@@ -204,7 +204,7 @@ export function VerifyStudentPage() {
           <div className="space-y-1">
             <p className="text-sm font-bold">Tài khoản của bạn đã được xác thực sinh viên STU!</p>
             <p className="text-xs text-emerald-700">
-              Bạn có toàn quyền sử dụng tất cả tính năng trên hệ thống: đăng tin trao đổi giáo trình, trao đổi đồ dùng và hẹn gặp tại trường.
+              Bạn đã có thể đăng tin, nhắn tin thương lượng và hẹn gặp trao đổi đồ dùng tại trường.
             </p>
           </div>
         </div>

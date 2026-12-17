@@ -154,7 +154,7 @@ export function ForgotPasswordPage() {
                 </p>
                 {demoResetCode ? (
                   <p>
-                    Mã khôi phục (môi trường demo đồ án không cần SMTP):{' '}
+                    Mã xác nhận đặt lại mật khẩu:{' '}
                     <code className="px-2 py-0.5 rounded bg-white border border-blue-200 font-bold text-stu-blue text-sm">
                       {demoResetCode}
                     </code>{' '}

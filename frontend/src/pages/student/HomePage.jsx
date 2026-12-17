@@ -242,7 +242,7 @@ export function HomePage() {
               </div>
               <div>
                 <p className="text-2xl font-black text-amber-300">0 VNĐ</p>
-                <p className="text-xs text-blue-200">Phí giao dịch P2P</p>
+                <p className="text-xs text-blue-200">Phí giao dịch</p>
               </div>
               <div>
                 <p className="text-2xl font-black text-amber-300">180</p>

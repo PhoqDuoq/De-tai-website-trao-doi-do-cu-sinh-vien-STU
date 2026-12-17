@@ -42,15 +42,10 @@ export function ModeratorAuditLogsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <History className="w-7 h-7 text-indigo-600" />
-            <span>Nhật Ký Hoạt Động Kiểm Duyệt STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Lịch sử các thao tác duyệt tin, xác minh thẻ sinh viên, xử lý báo cáo vi phạm và giao dịch.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <History className="w-7 h-7 text-indigo-600" />
+          <span>Lịch sử kiểm duyệt</span>
+        </h1>
         <Button variant="outline" size="sm" onClick={fetchLogs} isLoading={isLoading} leftIcon={<RefreshCw className="w-4 h-4" />}>
           Làm mới
         </Button>

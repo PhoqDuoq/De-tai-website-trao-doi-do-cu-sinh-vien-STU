@@ -97,15 +97,10 @@ export function ModeratorDashboard() {
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <ShieldCheck className="w-7 h-7 text-indigo-600" />
-            <span>Bàn Làm Việc Kiểm Duyệt Viên STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Theo dõi tin đăng chờ duyệt, giao dịch, báo cáo vi phạm và yêu cầu xác thực thẻ sinh viên.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <ShieldCheck className="w-7 h-7 text-indigo-600" />
+          <span>Tổng quan kiểm duyệt</span>
+        </h1>
 
         <Button
           variant="outline"
@@ -203,11 +198,8 @@ export function ModeratorDashboard() {
             <div>
               <CardTitle className="text-lg flex items-center gap-2">
                 <GraduationCap className="w-5 h-5 text-indigo-600" />
-                <span>Danh sách hồ sơ xác minh thẻ sinh viên ({pendingOnly.length} chờ duyệt / {verifications.length} tổng)</span>
+                <span>Hồ sơ xác minh thẻ sinh viên ({pendingOnly.length} chờ duyệt / {verifications.length} tổng)</span>
               </CardTitle>
-              <CardDescription>
-                Đối chiếu mã số sinh viên STU và hình ảnh thẻ sinh viên để cấp huy hiệu xác thực.
-              </CardDescription>
             </div>
           </div>
         </CardHeader>

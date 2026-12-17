@@ -103,15 +103,10 @@ export function AdminUsersPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <Users className="w-7 h-7 text-rose-600" />
-            <span>Quản Lý Người Dùng & Phân Quyền RBAC</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Quản lý tài khoản sinh viên, phân quyền vai trò và trạng thái hoạt động.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <Users className="w-7 h-7 text-rose-600" />
+          <span>Quản lý người dùng</span>
+        </h1>
 
         <Button
           variant="outline"
@@ -157,16 +152,16 @@ export function AdminUsersPage() {
                 <th className="py-3.5 px-4">Người dùng / MSSV</th>
                 <th className="py-3.5 px-4">Email STU</th>
                 <th className="py-3.5 px-4">Số điện thoại</th>
-                <th className="py-3.5 px-4">Vai trò (Role)</th>
+                <th className="py-3.5 px-4">Vai trò</th>
                 <th className="py-3.5 px-4">Trạng thái</th>
-                <th className="py-3.5 px-4 text-right">Thao tác phân quyền</th>
+                <th className="py-3.5 px-4 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 <tr>
                   <td colSpan="6" className="py-8 text-center text-slate-400">
-                    Đang tải danh sách người dùng từ MySQL...
+                    Đang tải danh sách người dùng...
                   </td>
                 </tr>
               ) : filteredUsers.length === 0 ? (
