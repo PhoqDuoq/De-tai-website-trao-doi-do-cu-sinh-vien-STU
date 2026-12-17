@@ -61,9 +61,11 @@ export function ProtectedRoute({
     }
   }
 
-  // Check verified student status
+  // Check verified student status (ADMIN and MODERATOR staff are exempt)
+  const isStaff = hasRole(user.roles || [], 'ADMIN') || hasRole(user.roles || [], 'MODERATOR');
   if (
     requireVerifiedStudent &&
+    !isStaff &&
     user.verificationStatus !== 'VERIFIED' &&
     user.verificationStatus !== 'APPROVED'
   ) {
@@ -72,7 +74,8 @@ export function ProtectedRoute({
         to="/verify-student"
         state={{
           from: location,
-          message: 'Bạn cần xác thực thẻ sinh viên STU trước khi thực hiện chức năng này.',
+          message:
+            'Tài khoản của bạn chưa được xác thực thẻ sinh viên STU nên chưa thể đăng tin bán, nhắn tin thương lượng hoặc giao dịch mua bán. Vui lòng hoàn tất xác thực thẻ SV!',
         }}
         replace
       />

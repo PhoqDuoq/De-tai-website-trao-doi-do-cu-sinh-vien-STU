@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -35,7 +35,7 @@ const verifySchema = z.object({
         return /^DH[0-9]{8}$/i.test(upper) || /^[A-Za-z0-9]{8,12}$/.test(upper);
       },
       {
-        message: 'Mã số sinh viên không hợp lệ (MSSV trường STU gồm đúng 10 ký tự, Ví dụ: DH52201642)',
+        message: 'Mã số sinh viên không hợp lệ (MSSV gồm 10 ký tự, ví dụ: DH52201229)',
       }
     ),
   method: z.enum(['MANUAL_REVIEW', 'INSTITUTION_API']),
@@ -49,6 +49,8 @@ export function VerifyStudentPage() {
   const { user, verifyStudent, refreshProfile } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectNotice = location.state?.message || '';
 
   const [verifications, setVerifications] = useState([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
@@ -174,13 +176,35 @@ export function VerifyStudentPage() {
       </div>
 
       {/* Status Notice Banners */}
+      {!isAlreadyVerified && redirectNotice && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-start gap-3 text-rose-900">
+          <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="text-sm font-bold">Chức năng mua bán đang tạm khóa cho đến khi bạn xác thực sinh viên STU</p>
+            <p className="text-xs text-rose-700">{redirectNotice}</p>
+          </div>
+        </div>
+      )}
+
+      {!isAlreadyVerified && !hasPending && !redirectNotice && (
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3 text-amber-900">
+          <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="text-sm font-bold">Tài khoản chưa xác thực thẻ sinh viên STU chưa thể mua bán</p>
+            <p className="text-xs text-amber-700">
+              Vui lòng tải ảnh thẻ sinh viên STU bên dưới và chờ Ban Kiểm Duyệt phê duyệt để mở khóa quyền đăng tin bán, nhắn tin thương lượng và hẹn gặp giao dịch.
+            </p>
+          </div>
+        </div>
+      )}
+
       {isAlreadyVerified && (
         <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-3 text-emerald-900">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
           <div className="space-y-1">
             <p className="text-sm font-bold">Tài khoản của bạn đã được xác thực sinh viên STU!</p>
             <p className="text-xs text-emerald-700">
-              Bạn có toàn quyền sử dụng tất cả tính năng trên hệ thống: đăng tin trao đổi giáo trình, trao đổi đồ dùng và hẹn gặp tại trường.
+              Bạn đã có thể đăng tin, nhắn tin thương lượng và hẹn gặp trao đổi đồ dùng tại trường.
             </p>
           </div>
         </div>

@@ -256,12 +256,14 @@ export function EditListingPage() {
                     <>
                       <option value="PENDING_APPROVAL">Gửi Ban Kiểm Duyệt STU phê duyệt</option>
                       <option value="DRAFT">Lưu bản nháp (chưa công khai)</option>
+                      <option value="HIDDEN">Tạm ẩn tin đăng</option>
                     </>
                   ) : (
                     <>
                       <option value="ACTIVE">Còn giao dịch (Đang hiển thị trên sàn STU)</option>
                       <option value="SOLD">Đã bán xong</option>
                       <option value="HIDDEN">Tạm ẩn tin đăng</option>
+                      <option value="PENDING_APPROVAL">Gửi Ban Kiểm Duyệt STU phê duyệt lại</option>
                       <option value="DRAFT">Chuyển về bản nháp</option>
                     </>
                   )}

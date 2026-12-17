@@ -22,6 +22,7 @@ import { formatVND, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
+import { SyncedHorizontalScroll } from '@/components/ui/SyncedHorizontalScroll';
 
 export function AdminListingsModerationPage() {
   const { toast } = useToast();
@@ -174,15 +175,10 @@ export function AdminListingsModerationPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <ClipboardCheck className="w-7 h-7 text-rose-600" />
-            <span>Kiểm Duyệt Tin Đăng Toàn Sàn STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Phê duyệt bài đăng của sinh viên trước khi hiển thị công khai. Đặc biệt chú trọng kiểm tra các món đồ có giá trị bất thường (&gt; 10 triệu VNĐ).
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <ClipboardCheck className="w-7 h-7 text-rose-600" />
+          <span>Duyệt tin đăng</span>
+        </h1>
 
         <div className="flex items-center gap-2">
           <Button
@@ -210,9 +206,9 @@ export function AdminListingsModerationPage() {
         >
           <CardContent className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase">Chờ kiểm duyệt</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase">Chờ duyệt</p>
               <h3 className="text-2xl font-black text-amber-600 mt-1">{pendingCount}</h3>
-              <p className="text-[11px] text-amber-700 mt-0.5">Cần Admin phê duyệt</p>
+              <p className="text-[11px] text-amber-700 mt-0.5">Chờ xử lý</p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
               <AlertCircle className="w-6 h-6" />
@@ -235,7 +231,7 @@ export function AdminListingsModerationPage() {
                 <span>Giá cao (&gt; 10 triệu)</span>
               </p>
               <h3 className="text-2xl font-black text-rose-700 mt-1">{abnormalPriceCount}</h3>
-              <p className="text-[11px] text-rose-600 mt-0.5">Mức giá bất thường</p>
+              <p className="text-[11px] text-rose-600 mt-0.5">Cần kiểm tra giá</p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center">
               <DollarSign className="w-6 h-6" />
@@ -275,7 +271,7 @@ export function AdminListingsModerationPage() {
             <div>
               <p className="text-xs font-semibold text-slate-500 uppercase">Từ chối / Đã ẩn</p>
               <h3 className="text-2xl font-black text-slate-700 mt-1">{rejectedCount}</h3>
-              <p className="text-[11px] text-slate-500 mt-0.5">Vi phạm quy chế STU</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Không hiển thị</p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center">
               <XCircle className="w-6 h-6" />
@@ -374,7 +370,7 @@ export function AdminListingsModerationPage() {
 
       {/* Listings Table */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+        <SyncedHorizontalScroll>
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500 whitespace-nowrap">
@@ -517,7 +513,7 @@ export function AdminListingsModerationPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </SyncedHorizontalScroll>
       </div>
 
       {/* POPUP MODAL: TỪ CHỐI BÀI ĐĂNG */}

@@ -15,12 +15,15 @@ import {
   Tag,
   Share2,
   AlertTriangle,
+  UploadCloud,
+  Trash2,
+  Image as ImageIcon,
   X
 } from 'lucide-react';
-import { apiClient, resolveAssetUrl, extractErrorMessage } from '@/api/client';
+import { apiClient, resolveAssetUrl, extractErrorMessage, uploadImageFile } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/hooks/useAuth';
-import { formatVND, formatDate } from '@/lib/utils';
+import { formatVND, formatDate, hasRole } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 
 export function ListingDetailPage() {
@@ -29,16 +32,48 @@ export function ListingDetailPage() {
   const { user, isAuthenticated } = useAuth();
   const { toast } = useToast();
 
+  const isStaff = hasRole(user?.roles || [], 'ADMIN') || hasRole(user?.roles || [], 'MODERATOR');
+  const isUnverifiedStudent =
+    isAuthenticated &&
+    Boolean(user) &&
+    !isStaff &&
+    user.verificationStatus !== 'VERIFIED' &&
+    user.verificationStatus !== 'APPROVED';
+
+  const handleTradingAction = (targetUrl, actionLabel) => {
+    if (!isAuthenticated) {
+      toast.warning(`Vui lòng đăng nhập tài khoản sinh viên STU để ${actionLabel}.`);
+      navigate('/login', { state: { from: { pathname: `/listings/${id}` } } });
+      return;
+    }
+    if (isUnverifiedStudent) {
+      toast.warning(
+        'Tài khoản của bạn chưa được xác thực thẻ sinh viên STU nên chưa thể mua bán hay nhắn tin thương lượng!'
+      );
+      navigate('/verify-student', {
+        state: {
+          from: { pathname: `/listings/${id}` },
+          message:
+            'Tài khoản chưa xác thực thẻ sinh viên STU không thể nhắn tin thương lượng hoặc đặt lịch hẹn mua bán. Vui lòng nộp ảnh thẻ SV để Ban Kiểm Duyệt xét duyệt!',
+        },
+      });
+      return;
+    }
+    navigate(targetUrl);
+  };
+
   const [listing, setListing] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isFavorited, setIsFavorited] = useState(false);
   const [activeImage, setActiveImage] = useState('');
   const [showReportModal, setShowReportModal] = useState(false);
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+  const [isUploadingEvidence, setIsUploadingEvidence] = useState(false);
 
   const [reportForm, setReportForm] = useState({
     reason: 'SPAM',
     details: '',
+    evidenceImageUrl: '',
   });
 
   useEffect(() => {
@@ -96,13 +131,45 @@ export function ListingDetailPage() {
     setShowReportModal(true);
   };
 
+  const handleEvidenceFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!/^image\/(jpeg|jpg|png|webp|gif)$/i.test(file.type)) {
+      toast.error('Chỉ chấp nhận ảnh định dạng JPG, PNG, WEBP hoặc GIF.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Dung lượng ảnh bằng chứng không được vượt quá 5MB.');
+      e.target.value = '';
+      return;
+    }
+    setIsUploadingEvidence(true);
+    try {
+      const url = await uploadImageFile(file, 'reports');
+      setReportForm((prev) => ({ ...prev, evidenceImageUrl: url }));
+      toast.success('Đã đính kèm ảnh bằng chứng thành công!');
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Không thể tải ảnh bằng chứng lên hệ thống'));
+    } finally {
+      setIsUploadingEvidence(false);
+      e.target.value = '';
+    }
+  };
+
   const handleReportSubmit = async (e) => {
     e.preventDefault();
-    if (isSubmittingReport) return;
+    if (isSubmittingReport || isUploadingEvidence) return;
 
     const cleanDetails = (reportForm.details || '').trim();
-    if (cleanDetails.length < 10) {
-      toast.error('Vui lòng mô tả chi tiết bằng chứng vi phạm (tối thiểu 10 ký tự).');
+    if (cleanDetails.length < 10 || cleanDetails.length > 2000) {
+      toast.error('Vui lòng mô tả chi tiết bằng chứng vi phạm (tối thiểu 10 ký tự, tối đa 2000 ký tự).');
+      return;
+    }
+
+    const cleanEvidence = (reportForm.evidenceImageUrl || '').trim();
+    if (cleanEvidence && !/^(https?:\/\/|\/api\/v1\/uploads\/)/i.test(cleanEvidence)) {
+      toast.error('Đường dẫn ảnh bằng chứng không hợp lệ.');
       return;
     }
 
@@ -113,9 +180,10 @@ export function ListingDetailPage() {
         targetId: Number(id),
         reason: reportForm.reason,
         details: cleanDetails,
+        evidenceImageUrl: cleanEvidence || null,
       });
       toast.success('Báo cáo vi phạm đã được gửi đến Ban Kiểm Duyệt STU. Cảm ơn bạn!');
-      setReportForm({ reason: 'SPAM', details: '' });
+      setReportForm({ reason: 'SPAM', details: '', evidenceImageUrl: '' });
       setShowReportModal(false);
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Không thể gửi báo cáo vi phạm'));
@@ -231,13 +299,14 @@ export function ListingDetailPage() {
                   <Clock className="w-3.5 h-3.5 text-stu-blue shrink-0" />
                   <span><strong>Thời gian hẹn gặp:</strong> {displayMeetupTime}</span>
                 </span>
-                <Link
-                  to={`/messages?listingId=${listing.id}`}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-stu-blue hover:underline shrink-0"
+                <button
+                  type="button"
+                  onClick={() => handleTradingAction(`/messages?listingId=${listing.id}`, 'nhắn tin thương lượng')}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-stu-blue hover:underline shrink-0 cursor-pointer"
                 >
                   <MessageSquare className="w-3 h-3" />
                   <span>Mở chat</span>
-                </Link>
+                </button>
               </div>
             </div>
           </div>
@@ -288,31 +357,52 @@ export function ListingDetailPage() {
                     <span className="font-bold text-stu-blue">{displayMeetupTime}</span>
                   </span>
                 </div>
-                <Link
-                  to={`/messages?listingId=${listing.id}`}
+                <button
+                  type="button"
+                  onClick={() => handleTradingAction(`/messages?listingId=${listing.id}`, 'nhắn tin thương lượng')}
                   className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-stu-blue hover:bg-stu-darkBlue text-white text-xs font-bold transition shadow-xs shrink-0 cursor-pointer"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
                   <span>Mở nhanh Chat</span>
-                </Link>
+                </button>
               </div>
             </div>
 
+            {isUnverifiedStudent && (
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-amber-900">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="text-xs space-y-1">
+                  <p className="font-bold">Tài khoản chưa xác thực sinh viên STU</p>
+                  <p className="text-[11px] text-amber-800 leading-relaxed">
+                    Bạn chỉ có thể xem tin đăng. Vui lòng{' '}
+                    <Link to="/verify-student" className="font-bold underline text-stu-blue">
+                      xác thực thẻ sinh viên STU
+                    </Link>{' '}
+                    để mở khóa mua hàng, nhắn tin thương lượng và đăng tin bán.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Action Buttons */}
             <div className="space-y-2.5 pt-2">
-              <Link to={`/messages?listingId=${listing.id}`} className="block w-full">
-                <button className="w-full py-3 px-4 rounded-xl bg-stu-blue hover:bg-stu-darkBlue text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-xs cursor-pointer">
-                  <MessageSquare className="w-4 h-4" />
-                  <span>Nhắn tin thương lượng với người bán</span>
-                </button>
-              </Link>
+              <button
+                type="button"
+                onClick={() => handleTradingAction(`/messages?listingId=${listing.id}`, 'nhắn tin thương lượng')}
+                className="w-full py-3 px-4 rounded-xl bg-stu-blue hover:bg-stu-darkBlue text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+              >
+                <MessageSquare className="w-4 h-4" />
+                <span>Nhắn tin thương lượng với người bán</span>
+              </button>
 
-              <Link to={`/transactions?listingId=${listing.id}`} className="block w-full">
-                <button className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-xs cursor-pointer">
-                  <Handshake className="w-4 h-4" />
-                  <span>Đề nghị hẹn gặp tại STU</span>
-                </button>
-              </Link>
+              <button
+                type="button"
+                onClick={() => handleTradingAction(`/transactions?listingId=${listing.id}`, 'đề nghị hẹn gặp mua hàng')}
+                className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+              >
+                <Handshake className="w-4 h-4" />
+                <span>Đề nghị hẹn gặp tại STU</span>
+              </button>
 
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
@@ -405,26 +495,24 @@ export function ListingDetailPage() {
       {/* REPORT VIOLATION MODAL */}
       {showReportModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white max-w-md w-full rounded-3xl p-6 shadow-2xl border border-slate-200 relative animate-in zoom-in-95">
+          <div className="bg-white max-w-lg w-full max-h-[90vh] overflow-y-auto rounded-3xl p-6 shadow-2xl border border-slate-200 relative animate-in zoom-in-95">
             <button
+              type="button"
               onClick={() => setShowReportModal(false)}
-              className="absolute top-4 right-4 p-1 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition"
+              className="absolute top-4 right-4 p-1 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2 text-rose-600 mb-1">
+            <div className="flex items-center gap-2 text-rose-600 mb-4">
               <AlertTriangle className="w-5 h-5" />
               <h3 className="text-lg font-bold">Báo cáo vi phạm tin đăng</h3>
             </div>
-            <p className="text-xs text-slate-500 mb-4">
-              Báo cáo sẽ được chuyển thẳng đến Ban Cố vấn và Phòng Công tác Sinh viên STU để xử lý.
-            </p>
 
             <form onSubmit={handleReportSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Lý do vi phạm *
+                  Lý do báo cáo *
                 </label>
                 <select
                   value={reportForm.reason}
@@ -441,32 +529,88 @@ export function ListingDetailPage() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Mô tả chi tiết bằng chứng vi phạm *
+                  Nội dung báo cáo *
                 </label>
                 <textarea
                   rows="3"
+                  maxLength={2000}
                   value={reportForm.details}
                   onChange={(e) => setReportForm({ ...reportForm, details: e.target.value })}
-                  placeholder="Ghi rõ thông tin để kiểm duyệt viên đối soát..."
+                  placeholder="Ví dụ: Sản phẩm không đúng mô tả, người bán yêu cầu chuyển cọc trước..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm focus:border-rose-500 focus:outline-none"
                   required
                 />
+                <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1">
+                  <span>Tối thiểu 10 ký tự</span>
+                  <span className={reportForm.details.trim().length > 0 && reportForm.details.trim().length < 10 ? 'text-rose-500 font-semibold' : ''}>
+                    {reportForm.details.trim().length}/2000
+                  </span>
+                </div>
+              </div>
+
+              {/* Optional Evidence Image Upload */}
+              <div>
+                <label className="flex items-center justify-between text-xs font-bold text-slate-700 mb-1.5">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5 text-rose-500" />
+                    Hình ảnh bằng chứng
+                  </span>
+                  <span className="text-[11px] font-medium text-slate-400">(Không bắt buộc)</span>
+                </label>
+
+                {reportForm.evidenceImageUrl ? (
+                  <div className="relative rounded-2xl border border-slate-200 bg-slate-50 p-2.5 space-y-2">
+                    <img
+                      src={resolveAssetUrl(reportForm.evidenceImageUrl)}
+                      alt="Ảnh bằng chứng vi phạm"
+                      className="w-full max-h-44 object-contain rounded-xl bg-white border border-slate-100"
+                    />
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-emerald-700 font-semibold truncate">Đã đính kèm ảnh bằng chứng</span>
+                      <button
+                        type="button"
+                        onClick={() => setReportForm((prev) => ({ ...prev, evidenceImageUrl: '' }))}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Xóa ảnh
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <label className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-200 hover:border-rose-400 hover:bg-rose-50/40 px-4 py-4 text-center transition cursor-pointer ${isUploadingEvidence ? 'opacity-60 pointer-events-none' : ''}`}>
+                    <UploadCloud className="w-6 h-6 text-rose-500" />
+                    <span className="text-xs font-semibold text-slate-700">
+                      {isUploadingEvidence ? 'Đang tải ảnh bằng chứng lên...' : 'Chọn ảnh chụp màn hình / bằng chứng từ thiết bị'}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      JPG, PNG, WEBP, GIF • tối đa 5MB (có thể bỏ trống)
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      onChange={handleEvidenceFileUpload}
+                      disabled={isUploadingEvidence}
+                      className="hidden"
+                    />
+                  </label>
+                )}
               </div>
 
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowReportModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold"
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmittingReport}
+                  disabled={isSubmittingReport || isUploadingEvidence}
                   className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
                 >
-                  {isSubmittingReport ? 'Đang gửi...' : 'Gửi báo cáo vi phạm'}
+                  {isSubmittingReport ? 'Đang gửi...' : isUploadingEvidence ? 'Đang tải ảnh...' : 'Gửi báo cáo vi phạm'}
                 </button>
               </div>
             </form>

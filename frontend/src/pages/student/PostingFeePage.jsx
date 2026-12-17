@@ -208,9 +208,9 @@ export function PostingFeePage() {
             <div className="p-4 rounded-2xl bg-white border border-slate-200 text-xs text-slate-600 flex items-start gap-3">
               <Info className="w-5 h-5 text-stu-blue shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <span className="font-bold text-slate-800">Quy định minh bạch của hệ thống STU:</span>
+                <span className="font-bold text-slate-800">Lưu ý:</span>
                 <p className="text-[11px] leading-relaxed text-slate-500">
-                  Sinh viên STU được đăng tin thường hoàn toàn miễn phí. Giao dịch mua bán đồ dùng giữa sinh viên diễn ra trực tiếp 0% phí tại khuôn viên 180 Cao Lỗ — hệ thống không giữ tiền trung gian (no P2P escrow).
+                  Sinh viên STU được đăng tin thường miễn phí. Việc mua bán đồ dùng diễn ra trực tiếp tại khuôn viên 180 Cao Lỗ, hệ thống không thu phí giao dịch và không giữ tiền trung gian.
                 </p>
               </div>
             </div>

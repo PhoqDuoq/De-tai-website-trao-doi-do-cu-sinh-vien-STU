@@ -120,15 +120,10 @@ export function AdminAnalyticsPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
-            <BarChart3 className="w-7 h-7 text-rose-600" />
-            <span>Thống Kê & Báo Cáo Hệ Thống STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Phân tích số liệu sinh viên, độ tin cậy thẻ SV, phân bổ bài đăng đồ dùng học tập và doanh thu sàn STU.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
+          <BarChart3 className="w-7 h-7 text-rose-600" />
+          <span>Thống kê hệ thống</span>
+        </h1>
 
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={fetchAnalytics} disabled={isLoading} className="gap-1.5">
@@ -306,30 +301,24 @@ export function AdminAnalyticsPage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Users className="w-4 h-4 text-purple-600" />
-              <span>Cơ cấu người dùng theo Phân quyền RBAC</span>
+              <span>Phân bổ người dùng theo vai trò</span>
             </CardTitle>
-            <CardDescription className="text-xs text-slate-500">
-              Phân quyền bảo mật đa tầng: Quản trị viên, Kiểm duyệt viên và Sinh viên STU.
-            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="grid grid-cols-3 gap-3">
               <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100 text-center">
                 <span className="text-[11px] font-bold text-slate-500 uppercase">Sinh viên STU</span>
                 <p className="text-2xl font-black text-stu-blue mt-1">{usersKpi.studentCount || 0}</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Tài khoản trao đổi đồ</p>
               </div>
 
               <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100 text-center">
                 <span className="text-[11px] font-bold text-slate-500 uppercase">Kiểm duyệt viên</span>
                 <p className="text-2xl font-black text-indigo-600 mt-1">{usersKpi.modCount || 0}</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Duyệt bài & thẻ SV</p>
               </div>
 
               <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100 text-center">
                 <span className="text-[11px] font-bold text-slate-500 uppercase">Quản trị viên</span>
                 <p className="text-2xl font-black text-rose-600 mt-1">{usersKpi.adminCount || 0}</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Hạ tầng & Hệ thống</p>
               </div>
             </div>
 

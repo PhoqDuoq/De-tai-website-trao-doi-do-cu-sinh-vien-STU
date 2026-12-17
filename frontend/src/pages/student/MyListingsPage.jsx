@@ -5,7 +5,6 @@ import {
   PenSquare,
   CheckCircle2,
   Rocket,
-  Trash2,
   Clock,
   Eye,
   EyeOff,
@@ -19,7 +18,7 @@ import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/Button';
 import { formatVND, formatDate } from '@/lib/utils';
-import { apiClient, resolveAssetUrl, extractErrorMessage } from '@/api/client';
+import { resolveAssetUrl, extractErrorMessage } from '@/api/client';
 
 export function MyListingsPage() {
   const navigate = useNavigate();
@@ -70,34 +69,19 @@ export function MyListingsPage() {
 
   const handleToggleHideListing = async (item) => {
     const isHidden = item.status === 'HIDDEN';
-    if (
-      !isHidden &&
-      !window.confirm('Bạn có muốn tạm ẩn tin đăng này khỏi sàn STU không? Bạn có thể hiển thị lại bất cứ lúc nào.')
-    ) {
-      return;
-    }
     const nextStatus = isHidden ? 'ACTIVE' : 'HIDDEN';
     try {
       await listingApi.updateStatus(item.id, { status: nextStatus });
       toast.success(
-        isHidden ? 'Đã hiển thị lại tin đăng trên sàn STU!' : 'Đã tạm ẩn tin đăng khỏi sàn STU'
+        isHidden
+          ? 'Đã hiển thị lại tin đăng trên sàn STU!'
+          : 'Đã ẩn tin đăng khỏi sàn STU (hệ thống chỉ ẩn tin, không xóa vĩnh viễn dữ liệu)'
       );
       fetchMyListings();
     } catch (err) {
       toast.error(
         extractErrorMessage(err, isHidden ? 'Không thể hiển thị lại tin đăng' : 'Không thể ẩn tin đăng')
       );
-    }
-  };
-
-  const handleDeleteListing = async (id) => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa tin đăng này khỏi hệ thống không?')) return;
-    try {
-      await apiClient.delete(`/api/v1/listings/${id}`);
-      toast.success('Đã xóa tin đăng thành công');
-      fetchMyListings();
-    } catch (err) {
-      toast.error(extractErrorMessage(err, 'Không thể xóa tin đăng'));
     }
   };
 
@@ -129,7 +113,7 @@ export function MyListingsPage() {
           </span>
           <h1 className="text-2xl font-black text-slate-900 mt-2">Tin đăng của tôi</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Theo dõi tình trạng tin đăng, đánh dấu đã bán và đẩy tin nổi bật trên sàn STU
+            Quản lý danh sách tin đã đăng, cập nhật đã bán, ẩn hoặc hiện lại tin và đẩy tin nổi bật.
           </p>
         </div>
         <Link to="/listings/create">
@@ -224,7 +208,7 @@ export function MyListingsPage() {
             <Package className="w-12 h-12 text-slate-300 mx-auto" />
             <h3 className="text-base font-bold text-slate-700">Chưa có bài đăng nào trong mục này</h3>
             <p className="text-xs text-slate-400 max-w-sm mx-auto">
-              Hãy chia sẻ giáo trình hoặc thiết bị học tập cũ của bạn cho bạn bè cùng trường STU ngay hôm nay.
+              Bạn có thể đăng tin bán hoặc trao đổi giáo trình, đồ dùng học tập cũ với sinh viên cùng trường.
             </p>
             <Link to="/listings/create">
               <Button variant="accent" size="sm">Đăng tin ngay</Button>
@@ -325,14 +309,6 @@ export function MyListingsPage() {
                           <span>Đánh dấu đã bán</span>
                         </button>
 
-                        <button
-                          onClick={() => handleToggleHideListing(item)}
-                          className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <EyeOff className="w-3.5 h-3.5" />
-                          <span>Ẩn tin</span>
-                        </button>
-
                         <Link to={`/posting-fee?listingId=${item.id}`}>
                           <button className="px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-stu-blue text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
                             <Rocket className="w-3.5 h-3.5" />
@@ -342,23 +318,28 @@ export function MyListingsPage() {
                       </>
                     )}
 
+                    {item.status !== 'SOLD' &&
+                      item.status !== 'HIDDEN' &&
+                      item.status !== 'TRADING' &&
+                      item.status !== 'IN_TRANSACTION' && (
+                        <button
+                          onClick={() => handleToggleHideListing(item)}
+                          className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold transition flex items-center gap-1.5 ml-auto cursor-pointer"
+                        >
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>Ẩn tin</span>
+                        </button>
+                      )}
+
                     {item.status === 'HIDDEN' && (
                       <button
                         onClick={() => handleToggleHideListing(item)}
-                        className="px-3.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition flex items-center gap-1.5 ml-auto cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>Hiện lại tin</span>
                       </button>
                     )}
-
-                    <button
-                      onClick={() => handleDeleteListing(item.id)}
-                      className="px-3 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-bold transition flex items-center gap-1.5 ml-auto cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Xóa tin</span>
-                    </button>
                   </div>
                 </div>
               </div>

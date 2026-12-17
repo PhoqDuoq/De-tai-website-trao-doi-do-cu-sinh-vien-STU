@@ -17,6 +17,7 @@ import { useToast } from '@/hooks/useToast';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { VerificationBadge } from '@/components/ui/Badge';
+import { SyncedHorizontalScroll } from '@/components/ui/SyncedHorizontalScroll';
 import { formatDate } from '@/lib/utils';
 
 export function ModeratorDashboard() {
@@ -96,15 +97,10 @@ export function ModeratorDashboard() {
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <ShieldCheck className="w-7 h-7 text-indigo-600" />
-            <span>Bàn Làm Việc Kiểm Duyệt Viên STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Giám sát tin đăng, kiểm duyệt giao dịch, xử lý báo cáo vi phạm và phê duyệt hồ sơ thẻ sinh viên STU.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <ShieldCheck className="w-7 h-7 text-indigo-600" />
+          <span>Tổng quan kiểm duyệt</span>
+        </h1>
 
         <Button
           variant="outline"
@@ -202,11 +198,8 @@ export function ModeratorDashboard() {
             <div>
               <CardTitle className="text-lg flex items-center gap-2">
                 <GraduationCap className="w-5 h-5 text-indigo-600" />
-                <span>Danh sách hồ sơ xác minh thẻ sinh viên ({pendingOnly.length} chờ duyệt / {verifications.length} tổng)</span>
+                <span>Hồ sơ xác minh thẻ sinh viên ({pendingOnly.length} chờ duyệt / {verifications.length} tổng)</span>
               </CardTitle>
-              <CardDescription>
-                Đối chiếu mã số sinh viên STU và hình ảnh thẻ sinh viên để cấp huy hiệu xác thực.
-              </CardDescription>
             </div>
           </div>
         </CardHeader>
@@ -220,7 +213,7 @@ export function ModeratorDashboard() {
               <p className="text-sm font-semibold text-slate-700">Chưa có hồ sơ xác minh sinh viên nào.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <SyncedHorizontalScroll>
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-b border-slate-200">
                   <tr>
@@ -299,7 +292,7 @@ export function ModeratorDashboard() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </SyncedHorizontalScroll>
           )}
         </CardContent>
       </Card>

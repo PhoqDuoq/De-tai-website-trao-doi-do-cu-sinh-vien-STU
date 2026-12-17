@@ -15,6 +15,7 @@ import { apiClient, resolveAssetUrl, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { formatVND, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
+import { SyncedHorizontalScroll } from '@/components/ui/SyncedHorizontalScroll';
 
 export function ModeratorListingsPage() {
   const { toast } = useToast();
@@ -43,8 +44,15 @@ export function ModeratorListingsPage() {
     fetchListings();
   }, []);
 
+  const handleSelectListing = (listing) => {
+    setPreviewListing(listing);
+    toast.info(`Thông báo sản phẩm: ${listing.title}`);
+  };
+
   const handleUpdateStatus = async (listingId, newStatus) => {
     if (processingId) return;
+    const targetListing = listings.find((l) => l.id === listingId) || previewListing;
+    const targetTitle = targetListing?.title || `Tin #${listingId}`;
     let reason = '';
     if (newStatus === 'REJECTED') {
       const input = window.prompt('Nhập lý do từ chối tin đăng gửi đến sinh viên (tối thiểu 5 ký tự):');
@@ -65,10 +73,10 @@ export function ModeratorListingsPage() {
       await apiClient.patch(`/api/v1/moderation/listings/${listingId}`, { status: newStatus, reason });
       toast.success(
         newStatus === 'ACTIVE'
-          ? 'Đã duyệt hiển thị bài đăng trên sàn STU!'
+          ? `Đã duyệt hiển thị bài đăng "${targetTitle}" trên sàn STU!`
           : newStatus === 'HIDDEN'
-          ? 'Đã ẩn bài đăng khỏi sàn!'
-          : 'Đã từ chối bài đăng và gửi thông báo lý do cho sinh viên!'
+          ? `Đã ẩn bài đăng "${targetTitle}" khỏi sàn STU!`
+          : `Đã từ chối bài đăng "${targetTitle}" và gửi thông báo lý do cho sinh viên!`
       );
       setListings((prev) =>
         prev.map((l) => (l.id === listingId ? { ...l, status: newStatus } : l))
@@ -80,6 +88,10 @@ export function ModeratorListingsPage() {
       setProcessingId(null);
     }
   };
+
+  const highlightedToeicListing = listings.find((l) =>
+    l.title?.toLowerCase().includes('combo sách luyện thi toeic economy 1000 rc + lc')
+  );
 
   const filteredListings = listings.filter((l) => {
     const matchesSearch =
@@ -100,15 +112,10 @@ export function ModeratorListingsPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <FileCheck className="w-7 h-7 text-indigo-600" />
-            <span>Kiểm Duyệt Tin Đăng Sản Phẩm Sinh Viên STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Xét duyệt nội dung bài đăng, ngăn chặn hàng giả, từ ngữ không phù hợp hoặc đồ dùng cấm trao đổi.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <FileCheck className="w-7 h-7 text-indigo-600" />
+          <span>Duyệt tin đăng</span>
+        </h1>
 
         <Button
           variant="outline"
@@ -120,6 +127,24 @@ export function ModeratorListingsPage() {
           Làm mới tin đăng
         </Button>
       </div>
+
+      {/* Highlighted Listing Notification Banner (Title only, no price) */}
+      {highlightedToeicListing && (
+        <div
+          onClick={() => toast.info(`Thông báo sản phẩm: ${highlightedToeicListing.title}`)}
+          className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-between gap-3 text-indigo-900 cursor-pointer hover:bg-indigo-100/70 transition"
+        >
+          <div className="flex items-center gap-2.5 text-sm">
+            <FileCheck className="w-5 h-5 text-indigo-600 shrink-0" />
+            <span>
+              <strong>Thông báo tin đăng:</strong> {highlightedToeicListing.title}
+            </span>
+          </div>
+          <span className="text-xs font-semibold text-indigo-600 whitespace-nowrap">
+            Nhấn để hiện thông báo
+          </span>
+        </div>
+      )}
 
       {/* Filter and Search */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col sm:flex-row gap-3">
@@ -148,7 +173,7 @@ export function ModeratorListingsPage() {
 
       {/* Listings Table */}
       <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <SyncedHorizontalScroll>
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
@@ -164,7 +189,7 @@ export function ModeratorListingsPage() {
               {isLoading ? (
                 <tr>
                   <td colSpan="6" className="py-8 text-center text-slate-400">
-                    Đang tải danh sách bài đăng từ MySQL...
+                    Đang tải danh sách bài đăng...
                   </td>
                 </tr>
               ) : filteredListings.length === 0 ? (
@@ -188,7 +213,7 @@ export function ModeratorListingsPage() {
                         />
                         <div className="min-w-0">
                           <h4
-                            onClick={() => setPreviewListing(l)}
+                            onClick={() => handleSelectListing(l)}
                             className="font-bold text-slate-900 truncate max-w-xs hover:text-indigo-600 cursor-pointer"
                           >
                             {l.title}
@@ -246,7 +271,7 @@ export function ModeratorListingsPage() {
                     </td>
                     <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
                       <button
-                        onClick={() => setPreviewListing(l)}
+                        onClick={() => handleSelectListing(l)}
                         className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 transition cursor-pointer inline-flex items-center"
                         title="Xem chi tiết"
                       >
@@ -288,7 +313,7 @@ export function ModeratorListingsPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </SyncedHorizontalScroll>
       </div>
 
       {/* Preview Detail Modal */}
@@ -303,7 +328,6 @@ export function ModeratorListingsPage() {
             </button>
             <div className="text-xs font-mono text-slate-400">MÃ TIN #{previewListing.id} • {previewListing.status}</div>
             <h3 className="text-lg font-bold text-slate-900">{previewListing.title}</h3>
-            <div className="text-xl font-black text-stu-orange">{formatVND(previewListing.price)}</div>
             <img
               src={resolveAssetUrl(previewListing.primaryImageUrl) || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600'}
               alt={previewListing.title}

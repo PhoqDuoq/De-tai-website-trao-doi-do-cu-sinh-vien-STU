@@ -154,7 +154,7 @@ export function ForgotPasswordPage() {
                 </p>
                 {demoResetCode ? (
                   <p>
-                    Mã khôi phục (môi trường demo đồ án không cần SMTP):{' '}
+                    Mã xác nhận đặt lại mật khẩu:{' '}
                     <code className="px-2 py-0.5 rounded bg-white border border-blue-200 font-bold text-stu-blue text-sm">
                       {demoResetCode}
                     </code>{' '}
@@ -208,7 +208,7 @@ export function ForgotPasswordPage() {
               <Input
                 label="Email đăng ký tài khoản STU"
                 type="email"
-                placeholder="VD: dh52201642@student.stu.edu.vn"
+                placeholder="VD: dh52201229@student.stu.edu.vn"
                 required
                 leftIcon={<Mail className="w-4 h-4" />}
                 helperText="Hệ thống sẽ cấp mã khôi phục có thời hạn 15 phút"

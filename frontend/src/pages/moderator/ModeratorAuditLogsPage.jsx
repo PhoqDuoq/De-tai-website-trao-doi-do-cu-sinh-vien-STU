@@ -4,6 +4,7 @@ import { apiClient, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
+import { SyncedHorizontalScroll } from '@/components/ui/SyncedHorizontalScroll';
 
 export function ModeratorAuditLogsPage() {
   const { toast } = useToast();
@@ -41,15 +42,10 @@ export function ModeratorAuditLogsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <History className="w-7 h-7 text-indigo-600" />
-            <span>Nhật Ký Hoạt Động Kiểm Duyệt STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Truy vết toàn bộ lịch sử duyệt tin, xác minh thẻ SV, xử lý báo cáo vi phạm và kiểm duyệt giao dịch từ bảng `stu_moderation_db.moderation_audit_logs`.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <History className="w-7 h-7 text-indigo-600" />
+          <span>Lịch sử kiểm duyệt</span>
+        </h1>
         <Button variant="outline" size="sm" onClick={fetchLogs} isLoading={isLoading} leftIcon={<RefreshCw className="w-4 h-4" />}>
           Làm mới
         </Button>
@@ -69,7 +65,7 @@ export function ModeratorAuditLogsPage() {
       </div>
 
       <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <SyncedHorizontalScroll>
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
@@ -107,7 +103,7 @@ export function ModeratorAuditLogsPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </SyncedHorizontalScroll>
       </div>
     </div>
   );

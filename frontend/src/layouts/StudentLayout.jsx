@@ -9,6 +9,7 @@ import {
   LogOut,
   Shield,
   ShieldAlert,
+  ShieldCheck,
   Menu,
   X,
   GraduationCap,
@@ -527,6 +528,32 @@ export function StudentLayout({ children }) {
         </div>
       </header>
 
+      {/* Unverified Student Trading Restriction Banner */}
+      {isAuthenticated &&
+        user &&
+        !isAdmin &&
+        !isModerator &&
+        user.verificationStatus !== 'VERIFIED' &&
+        user.verificationStatus !== 'APPROVED' &&
+        location.pathname !== '/verify-student' && (
+          <div className="bg-amber-50 border-b border-amber-200">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>
+                  <strong>Tài khoản chưa xác thực thẻ sinh viên STU:</strong> Bạn chưa thể đăng tin bán, nhắn tin thương lượng hay đặt mua hàng cho đến khi được Ban Kiểm Duyệt phê duyệt.
+                </span>
+              </div>
+              <Link
+                to="/verify-student"
+                className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold whitespace-nowrap transition"
+              >
+                Xác thực thẻ SV ngay →
+              </Link>
+            </div>
+          </div>
+        )}
+
       {/* Main Page Content */}
       <main className="flex-1">
         {children || <Outlet />}
@@ -550,7 +577,7 @@ export function StudentLayout({ children }) {
                 Nền tảng thương mại điện tử trao đổi đồ dùng học tập, giáo trình, thiết bị công nghệ dành riêng cho cộng đồng sinh viên Trường Đại học Công nghệ Sài Gòn.
               </p>
               <div className="text-xs text-amber-400 font-medium">
-                Đồ án Luận văn Tốt nghiệp Đại học STU
+                Trường Đại học Công nghệ Sài Gòn (STU)
               </div>
             </div>
 

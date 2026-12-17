@@ -27,33 +27,33 @@ export function ModeratorLayout({ children }) {
 
   const navItems = [
     {
-      title: 'Tổng quan kiểm duyệt',
+      title: 'Tổng quan',
       path: '/moderator',
       icon: <LayoutDashboard className="w-4 h-4" />,
       exact: true,
     },
     {
-      title: 'Xác minh thẻ sinh viên',
+      title: 'Xác minh thẻ SV',
       path: '/moderator/verifications',
       icon: <GraduationCap className="w-4 h-4" />,
     },
     {
-      title: 'Kiểm duyệt tin đăng',
+      title: 'Duyệt tin đăng',
       path: '/moderator/listings',
       icon: <FileCheck className="w-4 h-4" />,
     },
     {
-      title: 'Kiểm duyệt giao dịch',
+      title: 'Quản lý giao dịch',
       path: '/moderator/transactions',
       icon: <Handshake className="w-4 h-4" />,
     },
     {
-      title: 'Xử lý báo cáo vi phạm',
+      title: 'Báo cáo vi phạm',
       path: '/moderator/reports',
       icon: <AlertTriangle className="w-4 h-4" />,
     },
     {
-      title: 'Từ khóa cấm & Vi phạm',
+      title: 'Từ khóa cấm',
       path: '/moderator/keywords',
       icon: <Filter className="w-4 h-4" />,
     },
@@ -86,14 +86,11 @@ export function ModeratorLayout({ children }) {
               <div className="w-9 h-9 rounded-lg bg-indigo-700 flex items-center justify-center text-indigo-100 shadow-inner">
                 <ShieldCheck className="w-5 h-5 text-indigo-300" />
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold tracking-tight text-white text-base">STU MODERATOR</span>
-                  <span className="bg-indigo-700/80 text-indigo-200 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-indigo-500/50">
-                    CỔNG KIỂM DUYỆT
-                  </span>
-                </div>
-                <p className="text-[10px] text-indigo-300">Hệ thống giám sát nội dung & xác minh STU</p>
+              <div className="flex items-center gap-2">
+                <span className="font-bold tracking-tight text-white text-base">STU MARKET</span>
+                <span className="bg-indigo-700/80 text-indigo-200 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-indigo-500/50">
+                  KIỂM DUYỆT
+                </span>
               </div>
             </div>
           </div>
@@ -104,7 +101,7 @@ export function ModeratorLayout({ children }) {
               className="hidden sm:inline-flex items-center gap-1.5 text-xs text-indigo-200 hover:text-white bg-indigo-800/80 hover:bg-indigo-800 px-3 py-1.5 rounded-lg border border-indigo-700 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Về Sàn Sinh Viên</span>
+              <span>Về trang chủ</span>
             </Link>
 
             <div className="flex items-center gap-2 pl-3 border-l border-indigo-800">
@@ -133,10 +130,7 @@ export function ModeratorLayout({ children }) {
           )}
         >
           <div className="p-4 border-b border-slate-100">
-            <div className="flex items-center gap-2">
-              <RoleBadge role="MODERATOR" />
-              <span className="text-xs text-slate-500 font-medium">Bảo vệ quyền lợi STU</span>
-            </div>
+            <RoleBadge role="MODERATOR" />
           </div>
 
           <nav className="flex-1 p-3 space-y-1 overflow-y-auto">

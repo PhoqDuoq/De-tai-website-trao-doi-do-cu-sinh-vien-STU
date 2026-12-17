@@ -62,19 +62,14 @@ export function AdminDashboard() {
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <ShieldAlert className="w-7 h-7 text-rose-600" />
-            <span>Bảng Điều Khiển Quản Trị Hệ Thống STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Tổng quan kiến trúc microservices, người dùng, cấu hình gói phí và phân quyền nền tảng STU Marketplace.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <ShieldAlert className="w-7 h-7 text-rose-600" />
+          <span>Tổng quan</span>
+        </h1>
 
         <div className="flex items-center gap-2">
           <RoleBadge role="ADMIN" />
-          <span className="text-xs text-slate-500">Môi trường sản xuất</span>
+          <span className="text-xs text-slate-500">Đang hoạt động</span>
         </div>
       </div>
 
@@ -122,9 +117,9 @@ export function AdminDashboard() {
         <Card className="border-purple-100 bg-white">
           <CardContent className="p-5 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Microservices hoạt động</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Trạng thái dịch vụ</p>
               <h3 className="text-2xl font-black text-purple-700 mt-1">7 / 7</h3>
-              <p className="text-[11px] text-purple-600 mt-0.5">Gateway & 6 microservices UP</p>
+              <p className="text-[11px] text-purple-600 mt-0.5">Đang hoạt động</p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center">
               <Server className="w-6 h-6" />
@@ -133,16 +128,13 @@ export function AdminDashboard() {
         </Card>
       </div>
 
-      {/* Microservice Architecture Health Status */}
+      {/* Service Health Status */}
       <Card>
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
             <Activity className="w-5 h-5 text-emerald-600" />
-            <span>Trạng thái kết nối 6 Microservices & Cổng API Gateway</span>
+            <span>Trạng thái các dịch vụ hệ thống</span>
           </CardTitle>
-          <CardDescription>
-            Kiến trúc microservice độc lập theo tiêu chuẩn Luận văn STU, 6 database MySQL WampServer cách ly 100%.
-          </CardDescription>
         </CardHeader>
 
         <CardContent>

@@ -13,6 +13,7 @@ import { apiClient, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { formatVND, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
+import { SyncedHorizontalScroll } from '@/components/ui/SyncedHorizontalScroll';
 
 export function ModeratorTransactionsPage() {
   const { toast } = useToast();
@@ -90,15 +91,10 @@ export function ModeratorTransactionsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <Handshake className="w-7 h-7 text-stu-blue" />
-            <span>Kiểm Duyệt Giao Dịch & Hẹn Gặp STU</span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Giám sát toàn bộ lịch hẹn trao đổi đồ dùng tại khuôn viên 180 Cao Lỗ, can thiệp kịp thời khi có tranh chấp hoặc vi phạm.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <Handshake className="w-7 h-7 text-stu-blue" />
+          <span>Quản lý giao dịch</span>
+        </h1>
         <Button variant="outline" size="sm" onClick={fetchTransactions} isLoading={isLoading} leftIcon={<RefreshCw className="w-4 h-4" />}>
           Làm mới
         </Button>
@@ -122,7 +118,7 @@ export function ModeratorTransactionsPage() {
       </div>
 
       <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <SyncedHorizontalScroll>
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
@@ -210,7 +206,7 @@ export function ModeratorTransactionsPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </SyncedHorizontalScroll>
       </div>
 
       {/* Timeline Modal */}

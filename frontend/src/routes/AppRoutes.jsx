@@ -66,7 +66,7 @@ export function AppRoutes() {
         <Route
           path="/listings/create"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']} requireVerifiedStudent>
               <CreateListingPage />
             </ProtectedRoute>
           }
@@ -74,7 +74,7 @@ export function AppRoutes() {
         <Route
           path="/create-post"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']} requireVerifiedStudent>
               <CreateListingPage />
             </ProtectedRoute>
           }
@@ -82,7 +82,7 @@ export function AppRoutes() {
         <Route
           path="/my-listings"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']} requireVerifiedStudent>
               <MyListingsPage />
             </ProtectedRoute>
           }
@@ -90,7 +90,7 @@ export function AppRoutes() {
         <Route
           path="/my-posts"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']} requireVerifiedStudent>
               <MyListingsPage />
             </ProtectedRoute>
           }
@@ -106,7 +106,7 @@ export function AppRoutes() {
         <Route
           path="/messages"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']} requireVerifiedStudent>
               <MessagesPage />
             </ProtectedRoute>
           }
@@ -114,7 +114,7 @@ export function AppRoutes() {
         <Route
           path="/chat"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']} requireVerifiedStudent>
               <MessagesPage />
             </ProtectedRoute>
           }
@@ -122,7 +122,7 @@ export function AppRoutes() {
         <Route
           path="/transactions"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']} requireVerifiedStudent>
               <TransactionsPage />
             </ProtectedRoute>
           }
@@ -130,7 +130,7 @@ export function AppRoutes() {
         <Route
           path="/transaction-history"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']} requireVerifiedStudent>
               <TransactionsPage />
             </ProtectedRoute>
           }
@@ -146,7 +146,7 @@ export function AppRoutes() {
         <Route
           path="/posting-fee"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']} requireVerifiedStudent>
               <PostingFeePage />
             </ProtectedRoute>
           }
@@ -162,7 +162,7 @@ export function AppRoutes() {
         <Route
           path="/edit-post"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']} requireVerifiedStudent>
               <EditListingPage />
             </ProtectedRoute>
           }
@@ -170,7 +170,7 @@ export function AppRoutes() {
         <Route
           path="/edit-post/:id"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']} requireVerifiedStudent>
               <EditListingPage />
             </ProtectedRoute>
           }
@@ -178,7 +178,7 @@ export function AppRoutes() {
         <Route
           path="/edit-listing/:id"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'MODERATOR', 'ADMIN']} requireVerifiedStudent>
               <EditListingPage />
             </ProtectedRoute>
           }

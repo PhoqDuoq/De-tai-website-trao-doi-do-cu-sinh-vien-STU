@@ -173,16 +173,31 @@ export function TransactionsPage() {
 
   const handleSubmitReview = async (e) => {
     e.preventDefault();
-    if (!reviewTx) return;
+    if (!reviewTx || isSubmittingReview) return;
+
+    if (!Number.isInteger(reviewRating) || reviewRating < 1 || reviewRating > 5) {
+      toast.error('Số sao đánh giá không hợp lệ! Vui lòng chọn từ 1 đến 5 sao.');
+      return;
+    }
+
+    const cleanComment = (reviewComment || '').trim();
+    if (cleanComment.length < 5 || cleanComment.length > 1000) {
+      toast.error('Vui lòng nhập nhận xét chi tiết về đối tác và sản phẩm (tối thiểu 5 ký tự, tối đa 1000 ký tự).');
+      return;
+    }
+
     setIsSubmittingReview(true);
     try {
       await apiClient.post(`/api/v1/transactions/${reviewTx.id}/reviews`, {
         rating: reviewRating,
-        comment: reviewComment || 'Giao dịch nhanh chóng, đồ dùng đúng mô tả và đối tác rất thân thiện!',
+        comment: cleanComment,
       });
       toast.success('Đã gửi đánh giá đối tác sinh viên STU thành công!');
       setTransactions((prev) =>
         prev.map((t) => (t.id === reviewTx.id ? { ...t, hasReviewed: true } : t))
+      );
+      setSelectedTx((prev) =>
+        prev && prev.id === reviewTx.id ? { ...prev, hasReviewed: true } : prev
       );
       setReviewTx(null);
       setReviewComment('');
@@ -544,16 +559,26 @@ export function TransactionsPage() {
 
                   {txTimeline.length > 0 && (
                     <div className="pt-3 border-t border-slate-100 space-y-2">
-                      <p className="text-xs font-bold text-slate-700">Tiến trình lịch sử giao dịch:</p>
+                      <p className="text-xs font-bold text-slate-700">Lịch sử cập nhật:</p>
                       <div className="space-y-1.5">
-                        {txTimeline.map((tl) => (
-                          <div key={tl.id} className="text-[11px] flex items-start justify-between gap-2 bg-slate-50 px-3 py-1.5 rounded-lg">
-                            <span className="text-slate-700">
-                              <strong className="text-stu-blue">[{tl.status}]</strong> {tl.note}
-                            </span>
-                            <span className="text-slate-400 font-mono shrink-0">{formatDate(tl.createdAt)}</span>
-                          </div>
-                        ))}
+                        {txTimeline.map((tl) => {
+                          const tlLabels = {
+                            REQUESTED: 'Đề nghị',
+                            ACCEPTED: 'Đã chấp nhận',
+                            CONFIRMED: 'Đã xác nhận',
+                            COMPLETED: 'Hoàn tất',
+                            CANCELLED: 'Đã hủy',
+                            DISPUTED: 'Tranh chấp',
+                          };
+                          return (
+                            <div key={tl.id} className="text-[11px] flex items-start justify-between gap-2 bg-slate-50 px-3 py-1.5 rounded-lg">
+                              <span className="text-slate-700">
+                                <strong className="text-stu-blue">[{tlLabels[tl.status] || tl.status}]</strong> {tl.note}
+                              </span>
+                              <span className="text-slate-400 font-mono shrink-0">{formatDate(tl.createdAt)}</span>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -561,12 +586,10 @@ export function TransactionsPage() {
                   <div className="p-3 bg-amber-50 rounded-xl border border-amber-200/80 text-xs text-amber-800">
                     <p className="font-semibold flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-amber-600" />
-                      Lưu ý an toàn từ Ban Cố vấn STU:
+                      Lưu ý khi gặp mặt:
                     </p>
                     <p className="mt-1 text-[11px] leading-relaxed">
-                      Để tránh gian lận, sinh viên STU vui lòng chỉ hẹn gặp trực tiếp trong khuôn viên trường
-                      (180 Cao Lỗ, P.4, Q.8), kiểm tra thiết bị hoạt động bình thường trước khi thanh toán tiền mặt
-                      hoặc chuyển khoản.
+                      Nên hẹn gặp trực tiếp trong khuôn viên trường (180 Cao Lỗ, P.4, Q.8) và kiểm tra kỹ món đồ trước khi thanh toán.
                     </p>
                   </div>
                 </div>
@@ -611,14 +634,21 @@ export function TransactionsPage() {
                     )}
 
                     {selectedTx.status === 'COMPLETED' && (
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => setReviewTx(selectedTx)}
-                          className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Star className="w-4 h-4 fill-white" />
-                          <span>Đánh giá đối tác</span>
-                        </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {selectedTx.hasReviewed ? (
+                          <span className="px-4 py-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold inline-flex items-center gap-1.5">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                            <span>Đã đánh giá đối tác</span>
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => setReviewTx(selectedTx)}
+                            className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Star className="w-4 h-4 fill-white" />
+                            <span>Đánh giá đối tác</span>
+                          </button>
+                        )}
                         <button
                           onClick={() => setReceiptTx(selectedTx)}
                           className="px-4 py-2.5 rounded-xl bg-blue-50 text-stu-blue hover:bg-blue-100 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
@@ -820,7 +850,7 @@ export function TransactionsPage() {
                 <ShieldCheck className="w-4 h-4" />
                 <span>Đã xác nhận trao đổi trực tiếp tại 180 Cao Lỗ, STU</span>
               </div>
-              <p>Biên nhận điện tử được tạo tự động bởi hệ thống Luận văn STU 2026.</p>
+              <p>Biên nhận điện tử tạo bởi STU Market.</p>
             </div>
 
             <div className="mt-5 flex gap-2">
@@ -1016,15 +1046,22 @@ export function TransactionsPage() {
               {/* Comment text */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nhận xét về đối tác & tình trạng thực tế của đồ dùng:
+                  Nhận xét về đối tác & tình trạng thực tế của đồ dùng <span className="text-rose-500">*</span>
                 </label>
                 <textarea
                   rows={3}
+                  maxLength={1000}
                   value={reviewComment}
                   onChange={(e) => setReviewComment(e.target.value)}
                   placeholder="Ví dụ: Bạn sinh viên rất đúng giờ tại Sảnh A STU, sách còn mới nguyên, giao dịch uy tín!"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm focus:border-stu-blue focus:outline-none"
                 />
+                <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1">
+                  <span>Tối thiểu 5 ký tự, không chứa từ khóa cấm</span>
+                  <span className={reviewComment.trim().length > 0 && reviewComment.trim().length < 5 ? 'text-rose-500 font-semibold' : ''}>
+                    {reviewComment.trim().length}/1000
+                  </span>
+                </div>
               </div>
 
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-[11px] text-slate-500">

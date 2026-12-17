@@ -61,6 +61,7 @@ export function HomePage() {
   const [selectedCategoryId, setSelectedCategoryId] = useState(null);
   const [priceRange, setPriceRange] = useState('ALL'); // ALL, FREE, UNDER_100K, 100K_500K, OVER_500K
   const [selectedCondition, setSelectedCondition] = useState('ALL'); // ALL, BRAND_NEW, LIKE_NEW, USED_GOOD
+  const [onlyToday, setOnlyToday] = useState(false);
   const [sortBy, setSortBy] = useState('newest'); // newest, price_asc, price_desc
   const [searchQuery, setSearchQuery] = useState(urlSearch);
 
@@ -92,6 +93,7 @@ export function HomePage() {
         if (urlSearch) params.search = urlSearch;
         if (selectedCategoryId) params.categoryId = selectedCategoryId;
         if (selectedCondition !== 'ALL') params.condition = selectedCondition;
+        if (onlyToday) params.todayOnly = 'true';
         if (priceRange === 'FREE') {
           params.minPrice = 0;
           params.maxPrice = 0;
@@ -106,7 +108,15 @@ export function HomePage() {
         }
         const res = await listingApi.getListings(params);
         if (res && res.data && res.data.content) {
-          setLiveListings(res.data.content);
+          let rows = res.data.content;
+          if (onlyToday) {
+            const todayStr = new Date().toDateString();
+            rows = rows.filter((item) => {
+              const rawDate = item.createdAt || item.created_at;
+              return rawDate ? new Date(rawDate).toDateString() === todayStr : false;
+            });
+          }
+          setLiveListings(rows);
         } else {
           setLiveListings([]);
         }
@@ -118,7 +128,7 @@ export function HomePage() {
       }
     }
     fetchLiveListings();
-  }, [urlSearch, selectedCategoryId, priceRange, selectedCondition, sortBy]);
+  }, [urlSearch, selectedCategoryId, priceRange, selectedCondition, onlyToday, sortBy]);
 
   const handleHeroSearch = (e) => {
     e.preventDefault();
@@ -138,6 +148,7 @@ export function HomePage() {
     setSelectedCategoryId(null);
     setPriceRange('ALL');
     setSelectedCondition('ALL');
+    setOnlyToday(false);
     setSortBy('newest');
     handleClearSearch();
   };
@@ -147,6 +158,7 @@ export function HomePage() {
     Boolean(selectedCategoryId) ||
     priceRange !== 'ALL' ||
     selectedCondition !== 'ALL' ||
+    onlyToday ||
     sortBy !== 'newest';
 
   return (
@@ -230,7 +242,7 @@ export function HomePage() {
               </div>
               <div>
                 <p className="text-2xl font-black text-amber-300">0 VNĐ</p>
-                <p className="text-xs text-blue-200">Phí giao dịch P2P</p>
+                <p className="text-xs text-blue-200">Phí giao dịch</p>
               </div>
               <div>
                 <p className="text-2xl font-black text-amber-300">180</p>
@@ -322,6 +334,19 @@ export function HomePage() {
                 <option value="price_asc">Giá: Thấp đến cao</option>
                 <option value="price_desc">Giá: Cao đến thấp</option>
               </select>
+
+              <button
+                type="button"
+                onClick={() => setOnlyToday((prev) => !prev)}
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  onlyToday
+                    ? 'bg-stu-blue text-white border-stu-blue shadow-xs'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50 hover:border-stu-blue/40 hover:text-stu-blue'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>Tin đăng hôm nay</span>
+              </button>
 
               {hasActiveFilters && (
                 <button
