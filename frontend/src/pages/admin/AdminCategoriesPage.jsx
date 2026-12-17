@@ -244,7 +244,7 @@ export function AdminCategoriesPage() {
             <span>Quản Lý Danh Mục Hàng Hóa STU</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Cấu hình phân nhóm hàng hóa, tài liệu học tập, giáo trình các khoa CNTT, Điện tử, Xây dựng, Kinh tế trường STU.
+            Quản lý danh mục hàng hóa hiển thị trên sàn trao đổi sinh viên STU.
           </p>
         </div>
 
@@ -267,7 +267,7 @@ export function AdminCategoriesPage() {
             <div>
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tổng danh mục</p>
               <h3 className="text-2xl font-black text-slate-900 mt-1">{categories.length}</h3>
-              <p className="text-[11px] text-slate-500 mt-0.5">Phân cấp nhóm ngành đào tạo STU</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Danh mục trong hệ thống</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-blue-50 text-stu-blue flex items-center justify-center">
               <Layers className="w-5 h-5" />

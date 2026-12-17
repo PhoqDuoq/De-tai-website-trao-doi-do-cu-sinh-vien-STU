@@ -116,7 +116,7 @@ export function ModeratorKeywordsPage() {
             <span>Quản Lý Bộ Lọc Từ Khóa Cấm STU</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Tự động chặn tin đăng chứa hàng cấm / gian lận học thuật (`AUTO_REJECT`) hoặc gắn cờ cảnh báo (`FLAG_FOR_REVIEW`).
+            Quản lý danh sách từ khóa cần tự động chặn hoặc gắn cờ cảnh báo khi sinh viên đăng tin.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={fetchKeywords} isLoading={isLoading} leftIcon={<RefreshCw className="w-4 h-4" />}>

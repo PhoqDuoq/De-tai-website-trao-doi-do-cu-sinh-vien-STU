@@ -353,7 +353,7 @@ export function CreateListingPage() {
                 Đăng tin sản phẩm mới
               </h1>
               <p className="text-sm text-slate-500 mt-1 max-w-2xl">
-                Chia sẻ sách giáo trình, máy tính Casio, thiết bị thực hành hoặc đồ dùng phòng trọ cho bạn bè cùng trường một cách an toàn và nhanh chóng.
+                Nhập thông tin sách giáo trình, máy tính, dụng cụ học tập hoặc đồ dùng bạn muốn bán, trao đổi hay tặng lại.
               </p>
             </div>
           </div>
@@ -452,7 +452,7 @@ export function CreateListingPage() {
                   <Gift className="w-5 h-5" />
                 </div>
                 <div className="text-sm font-bold text-slate-800">Tặng bạn STU</div>
-                <div className="text-xs text-slate-500">0 VNĐ - Lan tỏa yêu thương</div>
+                <div className="text-xs text-slate-500">0 VNĐ - Tặng lại bạn học</div>
               </button>
             </div>
           </div>
@@ -766,7 +766,7 @@ export function CreateListingPage() {
               <CheckCircle2 className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-xs font-bold text-slate-800">Niêm yết tin đăng 100% miễn phí cho Sinh viên STU</h4>
+              <h4 className="text-xs font-bold text-slate-800">Đăng tin miễn phí cho sinh viên STU</h4>
               <p className="text-[11px] text-slate-600 mt-0.5">
                 Mọi tin đăng trao đổi giáo trình, đồ dùng học tập và thiết bị trong khuôn viên Đại học Công Nghệ Sài Gòn đều được hỗ trợ đăng tin hoàn toàn miễn phí. Tin đăng sẽ được Ban Quản Trị kiểm duyệt trước khi hiển thị công khai.
               </p>

@@ -179,7 +179,7 @@ export function ModeratorReportsPage() {
             <span>Xử Lý Báo Cáo Vi Phạm Từ Sinh Viên STU</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Tiếp nhận tố giác tin đăng sai lệch, gian lận, hàng cấm và ban hành hình thức xử lý hoặc chuyển Phòng CTSV.
+            Danh sách báo cáo vi phạm từ sinh viên để kiểm duyệt viên xem xét và xử lý.
           </p>
         </div>
 

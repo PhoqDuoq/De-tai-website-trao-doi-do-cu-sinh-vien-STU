@@ -191,7 +191,7 @@ export function AdminBillingPage() {
             <span>Gói Phí Đăng Tin & Niêm Yết Sàn STU</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Quản trị cấu hình bảng giá các gói đẩy tin nổi bật, duy trì nền tảng và kiểm soát lịch sử hóa đơn thanh toán của sinh viên.
+            Quản lý danh sách gói đẩy tin nổi bật và lịch sử hóa đơn thanh toán của sinh viên.
           </p>
         </div>
 

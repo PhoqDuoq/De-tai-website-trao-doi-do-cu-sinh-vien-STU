@@ -113,7 +113,7 @@ export function MyListingsPage() {
           </span>
           <h1 className="text-2xl font-black text-slate-900 mt-2">Tin đăng của tôi</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Theo dõi tình trạng tin đăng, đánh dấu đã bán, ẩn / hiện lại tin và đẩy tin nổi bật trên sàn STU (chỉ ẩn tin, không xóa vĩnh viễn)
+            Quản lý danh sách tin đã đăng, cập nhật đã bán, ẩn hoặc hiện lại tin và đẩy tin nổi bật.
           </p>
         </div>
         <Link to="/listings/create">
@@ -208,7 +208,7 @@ export function MyListingsPage() {
             <Package className="w-12 h-12 text-slate-300 mx-auto" />
             <h3 className="text-base font-bold text-slate-700">Chưa có bài đăng nào trong mục này</h3>
             <p className="text-xs text-slate-400 max-w-sm mx-auto">
-              Hãy chia sẻ giáo trình hoặc thiết bị học tập cũ của bạn cho bạn bè cùng trường STU ngay hôm nay.
+              Bạn có thể đăng tin bán hoặc trao đổi giáo trình, đồ dùng học tập cũ với sinh viên cùng trường.
             </p>
             <Link to="/listings/create">
               <Button variant="accent" size="sm">Đăng tin ngay</Button>

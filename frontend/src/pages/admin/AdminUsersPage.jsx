@@ -109,7 +109,7 @@ export function AdminUsersPage() {
             <span>Quản Lý Người Dùng & Phân Quyền RBAC</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Tra cứu tài khoản sinh viên, kiểm duyệt viên, khóa/mở khóa và điều chỉnh phân quyền hệ thống STU.
+            Quản lý tài khoản sinh viên, phân quyền vai trò và trạng thái hoạt động.
           </p>
         </div>
 

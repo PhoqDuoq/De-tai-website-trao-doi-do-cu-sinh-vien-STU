@@ -65,16 +65,16 @@ export function AdminDashboard() {
         <div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
             <ShieldAlert className="w-7 h-7 text-rose-600" />
-            <span>Bảng Điều Khiển Quản Trị Hệ Thống STU</span>
+            <span>Quản trị hệ thống STU Market</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Tổng quan kiến trúc microservices, người dùng, cấu hình gói phí và phân quyền nền tảng STU Marketplace.
+            Tổng quan người dùng, tin đăng, gói đẩy tin và trạng thái các dịch vụ hệ thống.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <RoleBadge role="ADMIN" />
-          <span className="text-xs text-slate-500">Môi trường sản xuất</span>
+          <span className="text-xs text-slate-500">Đang hoạt động</span>
         </div>
       </div>
 

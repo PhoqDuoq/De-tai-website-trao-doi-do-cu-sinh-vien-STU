@@ -118,7 +118,7 @@ export function ModeratorListingsPage() {
             <span>Kiểm Duyệt Tin Đăng Sản Phẩm Sinh Viên STU</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Xét duyệt nội dung bài đăng, ngăn chặn hàng giả, từ ngữ không phù hợp hoặc đồ dùng cấm trao đổi.
+            Kiểm tra và duyệt tin đăng của sinh viên trước khi hiển thị công khai trên sàn.
           </p>
         </div>
 

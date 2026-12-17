@@ -93,7 +93,7 @@ export function ModeratorLayout({ children }) {
                     CỔNG KIỂM DUYỆT
                   </span>
                 </div>
-                <p className="text-[10px] text-indigo-300">Hệ thống giám sát nội dung & xác minh STU</p>
+                <p className="text-[10px] text-indigo-300">Kiểm duyệt nội dung & xác minh sinh viên</p>
               </div>
             </div>
           </div>
@@ -135,7 +135,7 @@ export function ModeratorLayout({ children }) {
           <div className="p-4 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <RoleBadge role="MODERATOR" />
-              <span className="text-xs text-slate-500 font-medium">Bảo vệ quyền lợi STU</span>
+              <span className="text-xs text-slate-500 font-medium">Kiểm duyệt nội dung</span>
             </div>
           </div>
 

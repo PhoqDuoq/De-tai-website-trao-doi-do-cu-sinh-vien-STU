@@ -126,7 +126,7 @@ export function AdminAnalyticsPage() {
             <span>Thống Kê & Báo Cáo Hệ Thống STU</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Phân tích số liệu sinh viên, độ tin cậy thẻ SV, phân bổ bài đăng đồ dùng học tập và doanh thu sàn STU.
+            Thống kê số lượng người dùng, tin đăng theo danh mục và doanh thu gói đẩy tin.
           </p>
         </div>
 
@@ -309,7 +309,7 @@ export function AdminAnalyticsPage() {
               <span>Cơ cấu người dùng theo Phân quyền RBAC</span>
             </CardTitle>
             <CardDescription className="text-xs text-slate-500">
-              Phân quyền bảo mật đa tầng: Quản trị viên, Kiểm duyệt viên và Sinh viên STU.
+              Phân quyền theo 3 vai trò: Quản trị viên, Kiểm duyệt viên và Sinh viên.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">

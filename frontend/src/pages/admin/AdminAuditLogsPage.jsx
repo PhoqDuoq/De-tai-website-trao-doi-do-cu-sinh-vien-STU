@@ -164,7 +164,7 @@ export function AdminAuditLogsPage() {
             <span>Nhật Ký Kiểm Toán & Hệ Thống STU</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Ghi nhận toàn bộ thao tác quan trọng của Quản trị viên và Kiểm duyệt viên (Khóa tài khoản, phê duyệt thẻ SV, sửa giá gói phí).
+            Lịch sử các thao tác của Quản trị viên và Kiểm duyệt viên (khóa tài khoản, duyệt thẻ SV, cập nhật danh mục, gói phí).
           </p>
         </div>
 

@@ -181,7 +181,7 @@ export function AdminListingsModerationPage() {
             <span>Kiểm Duyệt Tin Đăng Toàn Sàn STU</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Phê duyệt bài đăng của sinh viên trước khi hiển thị công khai. Đặc biệt chú trọng kiểm tra các món đồ có giá trị bất thường (&gt; 10 triệu VNĐ).
+            Duyệt tin đăng mới của sinh viên trước khi hiển thị công khai (có đánh dấu tin giá trên 10 triệu VNĐ).
           </p>
         </div>
 

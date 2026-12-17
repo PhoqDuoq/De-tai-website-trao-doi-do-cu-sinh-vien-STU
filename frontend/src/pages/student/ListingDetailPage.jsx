@@ -509,7 +509,7 @@ export function ListingDetailPage() {
               <h3 className="text-lg font-bold">Báo cáo vi phạm tin đăng</h3>
             </div>
             <p className="text-xs text-slate-500 mb-4">
-              Báo cáo sẽ được chuyển thẳng đến Ban Cố vấn và Phòng Công tác Sinh viên STU để xử lý.
+              Báo cáo sẽ được gửi đến kiểm duyệt viên để xem xét và xử lý.
             </p>
 
             <form onSubmit={handleReportSubmit} className="space-y-4">

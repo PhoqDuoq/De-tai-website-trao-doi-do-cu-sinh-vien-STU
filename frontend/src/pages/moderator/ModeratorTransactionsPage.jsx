@@ -97,7 +97,7 @@ export function ModeratorTransactionsPage() {
             <span>Kiểm Duyệt Giao Dịch & Hẹn Gặp STU</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Giám sát toàn bộ lịch hẹn trao đổi đồ dùng tại khuôn viên 180 Cao Lỗ, can thiệp kịp thời khi có tranh chấp hoặc vi phạm.
+            Theo dõi các lịch hẹn giao dịch tại trường và hỗ trợ xử lý khi phát sinh tranh chấp.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={fetchTransactions} isLoading={isLoading} leftIcon={<RefreshCw className="w-4 h-4" />}>

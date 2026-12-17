@@ -93,7 +93,7 @@ export function AdminLayout({ children }) {
                     QUẢN TRỊ VIÊN
                   </span>
                 </div>
-                <p className="text-[10px] text-slate-400">Hệ thống quản trị hạ tầng STU Marketplace</p>
+                <p className="text-[10px] text-slate-400">Quản trị hệ thống STU Market</p>
               </div>
             </div>
           </div>
@@ -143,7 +143,7 @@ export function AdminLayout({ children }) {
           <div className="p-4 border-b border-slate-100">
             <div className="flex flex-col items-start gap-1.5">
               <RoleBadge role="ADMIN" />
-              <span className="text-xs text-slate-500 font-medium">Toàn quyền quản trị hệ thống</span>
+              <span className="text-xs text-slate-500 font-medium">Quản trị hệ thống</span>
             </div>
           </div>
 

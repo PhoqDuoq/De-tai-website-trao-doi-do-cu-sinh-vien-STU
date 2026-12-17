@@ -103,7 +103,7 @@ export function ModeratorDashboard() {
             <span>Bàn Làm Việc Kiểm Duyệt Viên STU</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Giám sát tin đăng, kiểm duyệt giao dịch, xử lý báo cáo vi phạm và phê duyệt hồ sơ thẻ sinh viên STU.
+            Theo dõi tin đăng chờ duyệt, giao dịch, báo cáo vi phạm và yêu cầu xác thực thẻ sinh viên.
           </p>
         </div>
 

@@ -48,7 +48,7 @@ export function ModeratorAuditLogsPage() {
             <span>Nhật Ký Hoạt Động Kiểm Duyệt STU</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Truy vết toàn bộ lịch sử duyệt tin, xác minh thẻ SV, xử lý báo cáo vi phạm và kiểm duyệt giao dịch từ bảng `stu_moderation_db.moderation_audit_logs`.
+            Lịch sử các thao tác duyệt tin, xác minh thẻ sinh viên, xử lý báo cáo vi phạm và giao dịch.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={fetchLogs} isLoading={isLoading} leftIcon={<RefreshCw className="w-4 h-4" />}>
