@@ -281,7 +281,7 @@ export function VerifyStudentPage() {
                     {...register('evidenceReference')}
                   />
 
-                  {/* Upload real student card photo + sample link */}
+                  {/* Upload real student card photo */}
                   {!isAlreadyVerified && (
                     <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
                       <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stu-lightBlue text-stu-blue font-semibold cursor-pointer hover:bg-blue-100 transition">
@@ -295,20 +295,7 @@ export function VerifyStudentPage() {
                           disabled={isUploadingCard}
                         />
                       </label>
-                      <span className="text-slate-400">hoặc dùng link mẫu:</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setValue(
-                            'evidenceReference',
-                            'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=600',
-                            { shouldValidate: true }
-                          )
-                        }
-                        className="text-stu-blue hover:underline font-medium"
-                      >
-                        [Ảnh thẻ SV STU mẫu]
-                      </button>
+                      <span className="text-slate-400">Hỗ trợ JPG, PNG, WEBP (tối đa 5MB)</span>
                     </div>
                   )}
                 </div>
