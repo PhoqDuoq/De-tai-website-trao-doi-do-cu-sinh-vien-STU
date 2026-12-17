@@ -13,6 +13,7 @@ import { apiClient, extractErrorMessage } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { formatVND, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
+import { SyncedHorizontalScroll } from '@/components/ui/SyncedHorizontalScroll';
 
 export function ModeratorTransactionsPage() {
   const { toast } = useToast();
@@ -122,7 +123,7 @@ export function ModeratorTransactionsPage() {
       </div>
 
       <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <SyncedHorizontalScroll>
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
@@ -210,7 +211,7 @@ export function ModeratorTransactionsPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </SyncedHorizontalScroll>
       </div>
 
       {/* Timeline Modal */}

@@ -13,11 +13,15 @@ import {
   ExternalLink,
   Filter,
   CheckCircle2,
-  Clock
+  Clock,
+  AlertTriangle,
+  X,
+  FileText
 } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, resolveAssetUrl } from '@/api/client';
 import { useToast } from '@/hooks/useToast';
 import { Button } from '@/components/ui/Button';
+import { formatDate } from '@/lib/utils';
 
 export function NotificationsPage() {
   const navigate = useNavigate();
@@ -27,6 +31,9 @@ export function NotificationsPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('ALL');
+  const [detailNotif, setDetailNotif] = useState(null);
+  const [reportDetail, setReportDetail] = useState(null);
+  const [isLoadingReport, setIsLoadingReport] = useState(false);
 
   const fetchNotifications = async () => {
     setIsLoading(true);
@@ -47,19 +54,45 @@ export function NotificationsPage() {
     fetchNotifications();
   }, []);
 
-  const handleMarkAsRead = async (id, linkUrl) => {
+  const handleOpenNotification = async (notif) => {
     try {
-      await apiClient.patch(`/api/v1/notifications/${id}/read`);
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n))
-      );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-      if (linkUrl) {
-        navigate(linkUrl);
+      if (notif.is_read === 0) {
+        await apiClient.patch(`/api/v1/notifications/${notif.id}/read`);
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === notif.id ? { ...n, is_read: 1 } : n))
+        );
+        setUnreadCount((prev) => Math.max(0, prev - 1));
       }
     } catch (err) {
       console.warn(err);
     }
+
+    const reportMatch = String(notif.content || '').match(/báo cáo #(\d+)/i);
+    const shouldOpenModal =
+      !notif.link_url ||
+      notif.link_url === '/notifications' ||
+      Boolean(reportMatch);
+
+    if (shouldOpenModal) {
+      setDetailNotif(notif);
+      setReportDetail(null);
+      if (reportMatch) {
+        setIsLoadingReport(true);
+        try {
+          const res = await apiClient.get(`/api/v1/reports/${reportMatch[1]}`);
+          if (res?.data?.success && res?.data?.data) {
+            setReportDetail(res.data.data);
+          }
+        } catch (err) {
+          console.warn('Could not load report detail:', err);
+        } finally {
+          setIsLoadingReport(false);
+        }
+      }
+      return;
+    }
+
+    navigate(notif.link_url);
   };
 
   const handleMarkAllRead = async () => {
@@ -88,7 +121,7 @@ export function NotificationsPage() {
     if (activeTab === 'ALL') return true;
     if (activeTab === 'TRANSACTION') return n.type === 'TRANSACTION';
     if (activeTab === 'MESSAGE') return n.type === 'MESSAGE';
-    if (activeTab === 'SYSTEM') return n.type === 'SYSTEM' || n.type === 'VERIFICATION';
+    if (activeTab === 'SYSTEM') return n.type === 'SYSTEM' || n.type === 'VERIFICATION' || n.type === 'WARNING';
     return true;
   });
 
@@ -110,6 +143,12 @@ export function NotificationsPage() {
         return (
           <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
             <MessageSquare className="w-5 h-5" />
+          </div>
+        );
+      case 'WARNING':
+        return (
+          <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-5 h-5" />
           </div>
         );
       case 'SYSTEM':
@@ -210,7 +249,7 @@ export function NotificationsPage() {
             return (
               <div
                 key={notif.id}
-                onClick={() => handleMarkAsRead(notif.id, notif.link_url)}
+                onClick={() => handleOpenNotification(notif)}
                 className={`p-4 sm:p-5 rounded-3xl border transition cursor-pointer flex gap-4 items-start relative group ${
                   isUnread
                     ? 'bg-blue-50/50 border-blue-200/80 shadow-xs'
@@ -239,12 +278,10 @@ export function NotificationsPage() {
                       <span>{formatRelativeTime(notif.created_at)}</span>
                     </span>
 
-                    {notif.link_url && (
-                      <span className="text-stu-blue font-bold flex items-center gap-1 group-hover:underline">
-                        <span>Xem chi tiết</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </span>
-                    )}
+                    <span className="text-stu-blue font-bold flex items-center gap-1 group-hover:underline">
+                      <span>Xem chi tiết</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </span>
                   </div>
                 </div>
 
@@ -262,6 +299,161 @@ export function NotificationsPage() {
           })
         )}
       </div>
+
+      {/* Notification & Report Detail Modal */}
+      {detailNotif && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setDetailNotif(null)}
+        >
+          <div
+            className="bg-white max-w-lg w-full max-h-[90vh] overflow-y-auto rounded-3xl p-6 shadow-2xl border border-slate-200 relative space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setDetailNotif(null)}
+              className="absolute top-4 right-4 p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-start gap-3 pr-8">
+              {getNotificationIcon(detailNotif.type)}
+              <div>
+                <h3 className="text-base font-black text-slate-900">{detailNotif.title}</h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {detailNotif.created_at ? formatDate(detailNotif.created_at) : 'Vừa xong'}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 leading-relaxed">
+              {detailNotif.content}
+            </div>
+
+            {isLoadingReport && (
+              <div className="text-xs text-slate-400 text-center py-3">
+                Đang tải chi tiết hồ sơ báo cáo vi phạm...
+              </div>
+            )}
+
+            {reportDetail && (
+              <div className="rounded-2xl border border-slate-200 p-4 space-y-3 bg-white text-xs">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-rose-600" />
+                    Chi tiết hồ sơ báo cáo #{reportDetail.id}
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                      reportDetail.status === 'RESOLVED'
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : reportDetail.status === 'DISMISSED'
+                        ? 'bg-slate-100 text-slate-600'
+                        : 'bg-amber-100 text-amber-700'
+                    }`}
+                  >
+                    {reportDetail.status === 'RESOLVED'
+                      ? 'Đã giải quyết'
+                      : reportDetail.status === 'DISMISSED'
+                      ? 'Đã bác bỏ'
+                      : 'Đang chờ xử lý'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <span className="text-slate-400 block text-[11px]">Đối tượng bị báo cáo</span>
+                    <span className="font-bold text-slate-800">
+                      {reportDetail.listingTitle || reportDetail.targetUserName || `${reportDetail.target_type} #${reportDetail.target_id}`}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[11px]">Lý do vi phạm</span>
+                    <span className="font-bold text-rose-600">{reportDetail.reason}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[11px]">Hình thức xử lý</span>
+                    <span className="font-bold text-slate-800">
+                      {reportDetail.resolution_action === 'CONTENT_REMOVED'
+                        ? 'Đã gỡ bài đăng khỏi sàn STU'
+                        : reportDetail.resolution_action === 'WARNING_SENT'
+                        ? 'Gửi cảnh cáo vi phạm'
+                        : reportDetail.resolution_action === 'USER_TEMPORARILY_BANNED'
+                        ? 'Khóa tài khoản tạm thời (7 ngày)'
+                        : reportDetail.resolution_action === 'USER_PERMANENTLY_BANNED'
+                        ? 'Khóa tài khoản vĩnh viễn'
+                        : reportDetail.resolution_action === 'NO_ACTION'
+                        ? 'Bác bỏ / Không xử phạt'
+                        : reportDetail.resolution_action || 'Đang xử lý'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[11px]">Người xử lý & thời gian</span>
+                    <span className="font-semibold text-slate-700">
+                      {reportDetail.moderatorName || 'Ban Kiểm Duyệt STU'}
+                      {reportDetail.resolved_at ? ` • ${formatDate(reportDetail.resolved_at)}` : ''}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-slate-400 block text-[11px]">Nội dung báo cáo ban đầu</span>
+                  <p className="text-slate-700 mt-0.5 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                    {reportDetail.details}
+                  </p>
+                </div>
+
+                {reportDetail.resolution_notes && (
+                  <div>
+                    <span className="text-slate-400 block text-[11px]">Kết luận / Ghi chú kiểm duyệt viên</span>
+                    <p className="text-emerald-800 font-medium mt-0.5 bg-emerald-50 p-2.5 rounded-xl border border-emerald-100">
+                      {reportDetail.resolution_notes}
+                    </p>
+                  </div>
+                )}
+
+                {reportDetail.evidence_image_url && (
+                  <div>
+                    <span className="text-slate-400 block text-[11px] mb-1">Hình ảnh bằng chứng đã gửi</span>
+                    <a
+                      href={resolveAssetUrl(reportDetail.evidence_image_url)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <img
+                        src={resolveAssetUrl(reportDetail.evidence_image_url)}
+                        alt={`Ảnh bằng chứng báo cáo #${reportDetail.id}`}
+                        className="w-full max-h-48 object-contain rounded-xl border border-slate-200 bg-slate-50"
+                      />
+                    </a>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              {detailNotif.link_url && detailNotif.link_url !== '/notifications' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const target = detailNotif.link_url;
+                    setDetailNotif(null);
+                    navigate(target);
+                  }}
+                >
+                  Đi tới trang liên quan
+                </Button>
+              )}
+              <Button variant="primary" size="sm" onClick={() => setDetailNotif(null)}>
+                Đóng
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

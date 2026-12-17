@@ -21,6 +21,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { RoleBadge, VerificationBadge } from '@/components/ui/Badge';
+import { SyncedHorizontalScroll } from '@/components/ui/SyncedHorizontalScroll';
 
 export function AdminUsersPage() {
   const { user: currentUser } = useAuth();
@@ -149,7 +150,7 @@ export function AdminUsersPage() {
 
       {/* Users Table */}
       <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <SyncedHorizontalScroll>
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
@@ -264,7 +265,7 @@ export function AdminUsersPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </SyncedHorizontalScroll>
       </div>
     </div>
   );

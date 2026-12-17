@@ -22,6 +22,7 @@ import { formatVND, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
+import { SyncedHorizontalScroll } from '@/components/ui/SyncedHorizontalScroll';
 
 export function AdminListingsModerationPage() {
   const { toast } = useToast();
@@ -374,7 +375,7 @@ export function AdminListingsModerationPage() {
 
       {/* Listings Table */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+        <SyncedHorizontalScroll>
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500 whitespace-nowrap">
@@ -517,7 +518,7 @@ export function AdminListingsModerationPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </SyncedHorizontalScroll>
       </div>
 
       {/* POPUP MODAL: TỪ CHỐI BÀI ĐĂNG */}

@@ -17,6 +17,7 @@ import { useToast } from '@/hooks/useToast';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { VerificationBadge } from '@/components/ui/Badge';
+import { SyncedHorizontalScroll } from '@/components/ui/SyncedHorizontalScroll';
 import { formatDate } from '@/lib/utils';
 
 export function ModeratorDashboard() {
@@ -220,7 +221,7 @@ export function ModeratorDashboard() {
               <p className="text-sm font-semibold text-slate-700">Chưa có hồ sơ xác minh sinh viên nào.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <SyncedHorizontalScroll>
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-b border-slate-200">
                   <tr>
@@ -299,7 +300,7 @@ export function ModeratorDashboard() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </SyncedHorizontalScroll>
           )}
         </CardContent>
       </Card>

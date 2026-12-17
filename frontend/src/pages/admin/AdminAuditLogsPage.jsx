@@ -23,6 +23,7 @@ import { formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { RoleBadge } from '@/components/ui/Badge';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
+import { SyncedHorizontalScroll } from '@/components/ui/SyncedHorizontalScroll';
 
 export function AdminAuditLogsPage() {
   const { toast } = useToast();
@@ -256,7 +257,7 @@ export function AdminAuditLogsPage() {
 
       {/* Logs Table */}
       <Card className="bg-white border-slate-200 overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+        <SyncedHorizontalScroll>
           <table className="w-full text-left text-sm text-slate-600">
             <thead className="bg-slate-50 text-[11px] uppercase font-bold text-slate-500 border-b border-slate-200">
               <tr>
@@ -317,7 +318,7 @@ export function AdminAuditLogsPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </SyncedHorizontalScroll>
       </Card>
     </div>
   );
