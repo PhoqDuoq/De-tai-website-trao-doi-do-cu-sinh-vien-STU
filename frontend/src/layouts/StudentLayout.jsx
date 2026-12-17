@@ -541,7 +541,7 @@ export function StudentLayout({ children }) {
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
                 <span>
-                  <strong>Tài khoản chưa xác thực thẻ sinh viên STU:</strong> Bạn chưa thể đăng tin bán, nhắn tin thương lượng hay đặt mua hàng cho đến khi được Ban Kiểm Duyệt phê duyệt.
+                  <strong>Tài khoản chưa xác thực thẻ sinh viên STU:</strong> Bạn chưa thể đăng tin bán, nhắn tin thương lượng hay đặt mua hàng cho đến khi được kiểm duyệt viên phê duyệt.
                 </span>
               </div>
               <Link

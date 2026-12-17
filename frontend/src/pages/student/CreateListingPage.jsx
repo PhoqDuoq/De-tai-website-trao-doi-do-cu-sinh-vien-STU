@@ -737,7 +737,7 @@ export function CreateListingPage() {
 
             <p className="text-[11px] text-slate-500 mt-2 flex items-center gap-1.5">
               <Info className="w-3.5 h-3.5 text-blue-500 flex-shrink-0" />
-              <span>Giao dịch trực tiếp tại khuôn viên STU (180 Cao Lỗ) đúng khung giờ rảnh giúp hai bên xem đồ thuận lợi và đảm bảo an toàn 100%.</span>
+              <span>Giao dịch trực tiếp tại khuôn viên STU (180 Cao Lỗ) đúng khung giờ rảnh giúp hai bên xem đồ thuận lợi và an toàn hơn.</span>
             </p>
           </div>
 

@@ -163,10 +163,10 @@ export function VerifyStudentPage() {
         <div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
             <GraduationCap className="w-7 h-7 text-stu-blue" />
-            <span>Xác thực Thẻ Sinh Viên STU</span>
+            <span>Xác thực thẻ sinh viên STU</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Xác minh danh tính sinh viên Trường Đại học Công nghệ Sài Gòn để kích hoạt quyền đăng tin và mua bán.
+            Xác thực thẻ sinh viên STU để mở chức năng đăng tin và mua bán.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -192,7 +192,7 @@ export function VerifyStudentPage() {
           <div className="space-y-1">
             <p className="text-sm font-bold">Tài khoản chưa xác thực thẻ sinh viên STU chưa thể mua bán</p>
             <p className="text-xs text-amber-700">
-              Vui lòng tải ảnh thẻ sinh viên STU bên dưới và chờ Ban Kiểm Duyệt phê duyệt để mở khóa quyền đăng tin bán, nhắn tin thương lượng và hẹn gặp giao dịch.
+              Vui lòng tải ảnh thẻ sinh viên STU bên dưới và chờ kiểm duyệt viên phê duyệt để mở khóa quyền đăng tin bán, nhắn tin thương lượng và hẹn gặp giao dịch.
             </p>
           </div>
         </div>
@@ -216,7 +216,7 @@ export function VerifyStudentPage() {
           <div className="space-y-1">
             <p className="text-sm font-bold">Hồ sơ xác thực đang chờ xét duyệt</p>
             <p className="text-xs text-amber-700">
-              Ban kiểm duyệt STU đang tiến hành đối chiếu thông tin thẻ sinh viên của bạn. Kết quả sẽ được phản hồi trong vòng 24 giờ.
+              Kiểm duyệt viên đang đối chiếu thông tin thẻ sinh viên của bạn. Kết quả sẽ được phản hồi trong vòng 24 giờ.
             </p>
           </div>
         </div>
@@ -261,8 +261,8 @@ export function VerifyStudentPage() {
                     disabled={isAlreadyVerified}
                     {...register('method')}
                   >
-                    <option value="MANUAL_REVIEW">Kiểm duyệt thủ công qua ảnh thẻ SV (Khuyến nghị)</option>
-                    <option value="INSTITUTION_API">Xác thực qua cổng trường STU SSO / API</option>
+                    <option value="MANUAL_REVIEW">Gửi ảnh thẻ sinh viên để kiểm duyệt</option>
+                    <option value="INSTITUTION_API">Xác thực qua tài khoản trường STU (SSO)</option>
                   </select>
                   {errors.method?.message && (
                     <p className="text-xs text-rose-600">{errors.method.message}</p>

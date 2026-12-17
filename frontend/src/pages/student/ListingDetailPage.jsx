@@ -54,7 +54,7 @@ export function ListingDetailPage() {
         state: {
           from: { pathname: `/listings/${id}` },
           message:
-            'Tài khoản chưa xác thực thẻ sinh viên STU không thể nhắn tin thương lượng hoặc đặt lịch hẹn mua bán. Vui lòng nộp ảnh thẻ SV để Ban Kiểm Duyệt xét duyệt!',
+            'Tài khoản chưa xác thực thẻ sinh viên STU không thể nhắn tin thương lượng hoặc đặt lịch hẹn mua bán. Vui lòng tải ảnh thẻ sinh viên để kiểm duyệt viên xét duyệt.',
         },
       });
       return;

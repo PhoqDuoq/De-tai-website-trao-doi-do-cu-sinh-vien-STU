@@ -166,7 +166,7 @@ export function ModeratorKeywordsPage() {
         <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs space-y-3">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Search className="w-4 h-4 text-indigo-600" />
-            <span>Kiểm thử nhanh bộ lọc nội dung tin đăng</span>
+            <span>Thử kiểm tra nội dung tin đăng</span>
           </h2>
           <input
             type="text"

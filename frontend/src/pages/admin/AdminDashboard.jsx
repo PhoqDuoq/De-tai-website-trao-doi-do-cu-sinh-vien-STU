@@ -91,7 +91,7 @@ export function AdminDashboard() {
         <Card className="border-blue-100 bg-white">
           <CardContent className="p-5 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tin đăng toàn sàn</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tổng tin đăng</p>
               <h3 className="text-2xl font-black text-stu-blue mt-1">{totalListings}</h3>
               <p className="text-[11px] text-blue-600 mt-0.5">{activeListings} tin đang hoạt động</p>
             </div>

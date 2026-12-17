@@ -161,7 +161,7 @@ export function AdminAnalyticsPage() {
         <Card className="bg-white border-slate-200 shadow-xs">
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Tin đăng toàn sàn</span>
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Tổng tin đăng</span>
               <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
                 <Layers className="w-5 h-5" />
               </div>
