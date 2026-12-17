@@ -97,7 +97,7 @@ export function AuthLayout({ children }) {
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-stu-blue transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Về trang chủ Sàn</span>
+            <span>Về trang chủ</span>
           </Link>
 
           {/* Mobile STU Logo */}
@@ -114,7 +114,7 @@ export function AuthLayout({ children }) {
         </div>
 
         <div className="text-center text-xs text-slate-400 py-2">
-          © 2026 STU Marketplace. Đồ án Luận văn Tốt nghiệp ĐH Công nghệ Sài Gòn.
+          © 2026 STU Market - Trường Đại học Công nghệ Sài Gòn
         </div>
       </div>
     </div>

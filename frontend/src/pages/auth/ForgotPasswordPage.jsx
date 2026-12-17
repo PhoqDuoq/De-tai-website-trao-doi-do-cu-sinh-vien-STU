@@ -208,7 +208,7 @@ export function ForgotPasswordPage() {
               <Input
                 label="Email đăng ký tài khoản STU"
                 type="email"
-                placeholder="VD: dh52201642@student.stu.edu.vn"
+                placeholder="VD: dh52201229@student.stu.edu.vn"
                 required
                 leftIcon={<Mail className="w-4 h-4" />}
                 helperText="Hệ thống sẽ cấp mã khôi phục có thời hạn 15 phút"

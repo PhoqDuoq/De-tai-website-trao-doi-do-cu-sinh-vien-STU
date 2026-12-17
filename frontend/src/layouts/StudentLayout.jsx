@@ -577,7 +577,7 @@ export function StudentLayout({ children }) {
                 Nền tảng thương mại điện tử trao đổi đồ dùng học tập, giáo trình, thiết bị công nghệ dành riêng cho cộng đồng sinh viên Trường Đại học Công nghệ Sài Gòn.
               </p>
               <div className="text-xs text-amber-400 font-medium">
-                Đồ án Luận văn Tốt nghiệp Đại học STU
+                Trường Đại học Công nghệ Sài Gòn (STU)
               </div>
             </div>
 

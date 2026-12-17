@@ -559,16 +559,26 @@ export function TransactionsPage() {
 
                   {txTimeline.length > 0 && (
                     <div className="pt-3 border-t border-slate-100 space-y-2">
-                      <p className="text-xs font-bold text-slate-700">Tiến trình lịch sử giao dịch:</p>
+                      <p className="text-xs font-bold text-slate-700">Lịch sử cập nhật:</p>
                       <div className="space-y-1.5">
-                        {txTimeline.map((tl) => (
-                          <div key={tl.id} className="text-[11px] flex items-start justify-between gap-2 bg-slate-50 px-3 py-1.5 rounded-lg">
-                            <span className="text-slate-700">
-                              <strong className="text-stu-blue">[{tl.status}]</strong> {tl.note}
-                            </span>
-                            <span className="text-slate-400 font-mono shrink-0">{formatDate(tl.createdAt)}</span>
-                          </div>
-                        ))}
+                        {txTimeline.map((tl) => {
+                          const tlLabels = {
+                            REQUESTED: 'Đề nghị',
+                            ACCEPTED: 'Đã chấp nhận',
+                            CONFIRMED: 'Đã xác nhận',
+                            COMPLETED: 'Hoàn tất',
+                            CANCELLED: 'Đã hủy',
+                            DISPUTED: 'Tranh chấp',
+                          };
+                          return (
+                            <div key={tl.id} className="text-[11px] flex items-start justify-between gap-2 bg-slate-50 px-3 py-1.5 rounded-lg">
+                              <span className="text-slate-700">
+                                <strong className="text-stu-blue">[{tlLabels[tl.status] || tl.status}]</strong> {tl.note}
+                              </span>
+                              <span className="text-slate-400 font-mono shrink-0">{formatDate(tl.createdAt)}</span>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -576,12 +586,10 @@ export function TransactionsPage() {
                   <div className="p-3 bg-amber-50 rounded-xl border border-amber-200/80 text-xs text-amber-800">
                     <p className="font-semibold flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-amber-600" />
-                      Lưu ý an toàn từ Ban Cố vấn STU:
+                      Lưu ý khi gặp mặt:
                     </p>
                     <p className="mt-1 text-[11px] leading-relaxed">
-                      Để tránh gian lận, sinh viên STU vui lòng chỉ hẹn gặp trực tiếp trong khuôn viên trường
-                      (180 Cao Lỗ, P.4, Q.8), kiểm tra thiết bị hoạt động bình thường trước khi thanh toán tiền mặt
-                      hoặc chuyển khoản.
+                      Nên hẹn gặp trực tiếp trong khuôn viên trường (180 Cao Lỗ, P.4, Q.8) và kiểm tra kỹ món đồ trước khi thanh toán.
                     </p>
                   </div>
                 </div>

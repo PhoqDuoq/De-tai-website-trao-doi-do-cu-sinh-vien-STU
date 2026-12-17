@@ -26,7 +26,7 @@ const registerSchema = z
           return /^DH[0-9]{8}$/i.test(upper) || /^[A-Za-z0-9]{8,12}$/.test(upper);
         },
         {
-          message: 'Mã số sinh viên không hợp lệ (MSSV trường STU gồm đúng 10 ký tự, Ví dụ: DH52201642)',
+          message: 'Mã số sinh viên không hợp lệ (MSSV gồm 10 ký tự, ví dụ: DH52201229)',
         }
       ),
     email: z
@@ -39,7 +39,7 @@ const registerSchema = z
           return lower.endsWith('@student.stu.edu.vn') || lower.endsWith('@stu.edu.vn');
         },
         {
-          message: 'Bắt buộc sử dụng email sinh viên chính thống của trường (@student.stu.edu.vn hoặc @stu.edu.vn). Chặn email cá nhân bên ngoài.',
+          message: 'Vui lòng sử dụng email của trường (@student.stu.edu.vn hoặc @stu.edu.vn).',
         }
       ),
     phone: z
@@ -152,10 +152,10 @@ export function RegisterPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <Input
                 label="Mã số sinh viên (MSSV)"
-                placeholder="VD: DH52201642"
+                placeholder="VD: DH52201229"
                 required
                 leftIcon={<GraduationCap className="w-4 h-4" />}
-                helperText="MSSV trường STU gồm 10 ký tự (báo lỗi ngay khi rời ô)"
+                helperText="MSSV gồm 10 ký tự"
                 error={errors.studentCode?.message}
                 {...register('studentCode', {
                   onBlur: (e) => {
@@ -175,7 +175,7 @@ export function RegisterPage() {
                 placeholder="VD: 0901234567"
                 required
                 leftIcon={<Phone className="w-4 h-4" />}
-                helperText="Hẹn gặp trao đổi tại STU"
+                helperText="Dùng khi hẹn gặp tại trường"
                 error={errors.phone?.message}
                 {...register('phone')}
               />
@@ -184,10 +184,10 @@ export function RegisterPage() {
             <Input
               label="Email Sinh Viên STU"
               type="email"
-              placeholder="VD: dh52201642@student.stu.edu.vn"
+              placeholder="VD: dh52201229@student.stu.edu.vn"
               required
               leftIcon={<Mail className="w-4 h-4" />}
-              helperText="Bắt buộc sử dụng email @student.stu.edu.vn hoặc @stu.edu.vn (chặn email ngoài)"
+              helperText="Sử dụng email @student.stu.edu.vn hoặc @stu.edu.vn"
               error={errors.email?.message}
               {...register('email')}
             />

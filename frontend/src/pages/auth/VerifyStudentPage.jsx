@@ -35,7 +35,7 @@ const verifySchema = z.object({
         return /^DH[0-9]{8}$/i.test(upper) || /^[A-Za-z0-9]{8,12}$/.test(upper);
       },
       {
-        message: 'Mã số sinh viên không hợp lệ (MSSV trường STU gồm đúng 10 ký tự, Ví dụ: DH52201642)',
+        message: 'Mã số sinh viên không hợp lệ (MSSV gồm 10 ký tự, ví dụ: DH52201229)',
       }
     ),
   method: z.enum(['MANUAL_REVIEW', 'INSTITUTION_API']),
