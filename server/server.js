@@ -270,9 +270,9 @@ async function initDatabaseDefaults() {
       VALUES 
       (1, 'DH52100123', 'admin@stu.edu.vn', '${adminPassword}', 'Quản Trị Viên STU', '0901234567', 'ADMIN', 'ACTIVE'),
       (2, 'DH52100456', 'moderator@stu.edu.vn', '${adminPassword}', 'Kiểm Duyệt Viên STU', '0902345678', 'MODERATOR', 'ACTIVE'),
-      (3, 'DH52201642', 'dh52201642@student.stu.edu.vn', '${defaultPassword}', 'Hà Thiên Phúc (Người mua STU)', '0903456789', 'STUDENT', 'ACTIVE'),
-      (4, 'DH52200413', 'dh52200413@student.stu.edu.vn', '${defaultPassword}', 'Dương Hoài Phong (Người bán STU)', '0904567890', 'STUDENT', 'ACTIVE')
-      ON DUPLICATE KEY UPDATE full_name = VALUES(full_name), password_hash = VALUES(password_hash), role = VALUES(role), status = VALUES(status);
+      (3, 'DH52201229', 'dh52201642@student.stu.edu.vn', '${defaultPassword}', 'Hà Thiên Phúc', '0903456789', 'STUDENT', 'ACTIVE'),
+      (4, 'DH52201205', 'dh52200413@student.stu.edu.vn', '${defaultPassword}', 'Dương Hoài Phong', '0904567890', 'STUDENT', 'ACTIVE')
+      ON DUPLICATE KEY UPDATE student_id = VALUES(student_id), full_name = VALUES(full_name), password_hash = VALUES(password_hash), role = VALUES(role), status = VALUES(status);
     `);
 
     // Ensure student verifications without creating duplicate rows on restart
