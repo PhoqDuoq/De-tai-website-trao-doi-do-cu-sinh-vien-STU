@@ -177,6 +177,14 @@ export function ModeratorReportsPage() {
     OTHER: 'Lý do khác',
   };
 
+  const RESOLUTION_LABELS = {
+    CONTENT_REMOVED: 'Đã gỡ bài',
+    WARNING_SENT: 'Đã cảnh cáo',
+    USER_TEMPORARILY_BANNED: 'Đã khóa tài khoản',
+    FORWARDED_CTSV: 'Đã chuyển Phòng CTSV',
+    NO_ACTION: 'Không xử lý',
+  };
+
   const filteredReports = reports.filter((r) => (filterStatus === 'ALL' ? true : r.status === filterStatus));
 
   return (
@@ -360,7 +368,9 @@ export function ModeratorReportsPage() {
                           </button>
                         </div>
                       ) : (
-                        <span className="text-xs text-slate-400 font-mono">{r.resolution_action || '—'}</span>
+                        <span className="text-xs font-medium text-slate-500">
+                          {RESOLUTION_LABELS[r.resolution_action] || r.resolution_action || '—'}
+                        </span>
                       )}
                     </td>
                   </tr>
