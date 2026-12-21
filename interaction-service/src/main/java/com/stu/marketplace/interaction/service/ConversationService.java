@@ -4,7 +4,6 @@ import com.stu.marketplace.common.exception.AppException;
 import com.stu.marketplace.common.exception.ErrorCode;
 import com.stu.marketplace.interaction.dto.*;
 import com.stu.marketplace.interaction.entity.Conversation;
-import com.stu.marketplace.interaction.entity.Message;
 import com.stu.marketplace.interaction.repository.ConversationRepository;
 import com.stu.marketplace.interaction.repository.MessageRepository;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +48,14 @@ public class ConversationService {
                 });
 
         return mapToResponse(conversation, buyerId);
+    }
+
+    @Transactional(readOnly = true)
+    public ResponseStatsResponse getResponseStats(Long sellerId) {
+        java.time.LocalDateTime since = java.time.LocalDateTime.now().minusDays(90);
+        return ResponseStatsResponse.of(
+                conversationRepository.countBySellerIdAndCreatedAtGreaterThanEqual(sellerId, since),
+                conversationRepository.countRespondedBySeller(sellerId, since));
     }
 
     @Transactional(readOnly = true)
