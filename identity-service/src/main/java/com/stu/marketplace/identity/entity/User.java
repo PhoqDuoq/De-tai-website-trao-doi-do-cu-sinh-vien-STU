@@ -38,6 +38,15 @@ public class User {
     @Column(name = "avatar_url", length = 1024)
     private String avatarUrl;
 
+    @Column(name = "citizen_id", length = 20)
+    private String citizenId;
+
+    @Column(name = "birth_date")
+    private java.time.LocalDate birthDate;
+
+    @Column(name = "permanent_address", length = 500)
+    private String permanentAddress;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "verification_status", nullable = false, length = 20)
     @Builder.Default
@@ -50,6 +59,10 @@ public class User {
 
     @Column(name = "verified_at")
     private LocalDateTime verifiedAt;
+
+    /** Lần đăng nhập/refresh token gần nhất; dùng cho "Hoạt động X trước" trên hồ sơ công khai. */
+    @Column(name = "last_active_at")
+    private LocalDateTime lastActiveAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     @Builder.Default
