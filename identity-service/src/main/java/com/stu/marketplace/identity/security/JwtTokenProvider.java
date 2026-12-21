@@ -15,7 +15,6 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
-import java.util.UUID;
 
 @Slf4j
 @Component
@@ -26,7 +25,7 @@ public class JwtTokenProvider {
 
     public JwtTokenProvider(
             @Value("${jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}") String secret,
-            @Value("${jwt.expiration-ms:86400000}") long expirationMs) {
+            @Value("${jwt.expiration-ms:604800000}") long expirationMs) {
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
     }
@@ -41,8 +40,12 @@ public class JwtTokenProvider {
 
         return Jwts.builder()
                 .subject(userPrincipal.getId().toString())
+                .claim("id", userPrincipal.getId())
                 .claim("email", userPrincipal.getEmail())
+                .claim("fullName", userPrincipal.getFullName())
                 .claim("studentCode", userPrincipal.getStudentCode())
+                .claim("role", userPrincipal.getRole())
+                .claim("verificationStatus", userPrincipal.getVerificationStatus())
                 .claim("accountStatus", userPrincipal.getAccountStatus() != null ? userPrincipal.getAccountStatus().name() : "ACTIVE")
                 .claim("roles", roles)
                 .issuedAt(now)

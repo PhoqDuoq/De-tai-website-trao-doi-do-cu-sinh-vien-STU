@@ -1,6 +1,8 @@
 package com.stu.marketplace.transaction.security;
 
+import com.stu.marketplace.common.client.InternalServiceClient;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -22,14 +24,29 @@ public class SecurityConfig {
     private final JwtAuthenticationEntryPoint authenticationEntryPoint;
 
     @Bean
+    public InternalServiceClient internalServiceClient(
+            @Value("${stu.security.internal-service-key:stu-marketplace-internal-secret-key-2026}") String key) {
+        return new InternalServiceClient(key);
+    }
+
+    @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
-                .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler((req, res, e) -> {
+                            res.setStatus(403);
+                            res.setContentType("application/json;charset=UTF-8");
+                            res.getWriter().write("{\"success\":false,\"code\":403,\"message\":\"Bạn không có quyền truy cập chức năng này!\"}");
+                        })
+                )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/**").permitAll()
+                        .requestMatchers("/actuator/**", "/error").permitAll()
+                        .requestMatchers("/internal/**").hasAnyRole("INTERNAL_SERVICE", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/transactions/campus-locations").permitAll()
+                        .requestMatchers("/api/v1/moderation/transactions/**").hasAnyRole("MODERATOR", "ADMIN")
                         .anyRequest().authenticated()
                 );
 

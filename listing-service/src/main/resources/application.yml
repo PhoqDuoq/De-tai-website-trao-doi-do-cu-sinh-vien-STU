@@ -20,7 +20,7 @@ spring:
       max-lifetime: 1800000
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: none
     show-sql: false
     properties:
       hibernate:
@@ -29,11 +29,16 @@ spring:
 
 jwt:
   secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
-  expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  expiration-ms: ${JWT_EXPIRATION_MS:604800000}
 
 stu:
   security:
     internal-service-key: ${INTERNAL_SERVICE_KEY:stu-marketplace-internal-secret-key-2026}
+  services:
+    identity-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+    interaction-url: ${INTERACTION_SERVICE_URL:http://localhost:8083}
+    transaction-url: ${TRANSACTION_SERVICE_URL:http://localhost:8084}
+    moderation-url: ${MODERATION_SERVICE_URL:http://localhost:8085}
 
 management:
   endpoints:

@@ -1,6 +1,8 @@
 package com.stu.marketplace.identity.security;
 
+import com.stu.marketplace.common.client.InternalServiceClient;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -31,6 +33,12 @@ public class SecurityConfig {
     }
 
     @Bean
+    public InternalServiceClient internalServiceClient(
+            @Value("${stu.security.internal-service-key:stu-marketplace-internal-secret-key-2026}") String key) {
+        return new InternalServiceClient(key);
+    }
+
+    @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration authenticationConfiguration) throws Exception {
         return authenticationConfiguration.getAuthenticationManager();
     }
@@ -39,13 +47,23 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
-                .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(unauthorizedHandler)
+                        .accessDeniedHandler((req, res, ex) -> {
+                            res.setStatus(403);
+                            res.setContentType("application/json;charset=UTF-8");
+                            res.getWriter().write("{\"success\":false,\"code\":403,\"message\":\"Bạn không có quyền truy cập chức năng này!\"}");
+                        })
+                )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/**").permitAll()
+                        .requestMatchers("/actuator/**", "/error").permitAll()
                         .requestMatchers("/api/v1/auth/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/uploads/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/*/public", "/api/v1/users/{id}/public").permitAll()
-                        .requestMatchers("/api/v1/students/verifications/{id}/review").hasAnyRole("ADMIN", "MODERATOR")
+                        .requestMatchers("/internal/**").hasAnyRole("INTERNAL_SERVICE", "ADMIN")
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/students/verifications/**").hasAnyRole("ADMIN", "MODERATOR")
                         .requestMatchers("/api/v1/students/verifications").hasAnyRole("ADMIN", "MODERATOR")
                         .anyRequest().authenticated()
                 );

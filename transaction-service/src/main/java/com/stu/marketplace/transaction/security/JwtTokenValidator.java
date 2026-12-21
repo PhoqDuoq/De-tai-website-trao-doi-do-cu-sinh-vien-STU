@@ -36,29 +36,38 @@ public class JwtTokenValidator {
 
             Long userId = Long.parseLong(claims.getSubject());
             String email = claims.get("email", String.class);
+            String fullName = claims.get("fullName", String.class);
             String studentCode = claims.get("studentCode", String.class);
+            String role = claims.get("role", String.class);
+            String verificationStatus = claims.get("verificationStatus", String.class);
             String accountStatus = claims.get("accountStatus", String.class);
-            if (accountStatus == null) {
-                accountStatus = "ACTIVE";
-            }
-
-            if (!"ACTIVE".equalsIgnoreCase(accountStatus)) {
-                log.warn("Rejected JWT token for non-active user ID {} (status: {})", userId, accountStatus);
-                return null;
-            }
+            if (accountStatus == null) accountStatus = "ACTIVE";
+            if (!"ACTIVE".equalsIgnoreCase(accountStatus)) return null;
 
             List<?> rawRoles = claims.get("roles", List.class);
             Collection<SimpleGrantedAuthority> authorities = Collections.emptyList();
-            if (rawRoles != null) {
+            if (rawRoles != null && !rawRoles.isEmpty()) {
                 authorities = rawRoles.stream()
-                        .map(r -> new SimpleGrantedAuthority(r.toString()))
+                        .map(r -> {
+                            String s = r.toString();
+                            return new SimpleGrantedAuthority(s.startsWith("ROLE_") ? s : "ROLE_" + s);
+                        })
                         .collect(Collectors.toList());
+                if (role == null) {
+                    String first = rawRoles.get(0).toString();
+                    role = first.startsWith("ROLE_") ? first.substring(5) : first;
+                }
+            } else if (role != null) {
+                authorities = List.of(new SimpleGrantedAuthority(role.startsWith("ROLE_") ? role : "ROLE_" + role));
             }
 
             return UserPrincipal.builder()
                     .id(userId)
                     .email(email)
+                    .fullName(fullName != null ? fullName : (email != null ? email : "Sinh viên STU"))
                     .studentCode(studentCode)
+                    .role(role != null ? role : "STUDENT")
+                    .verificationStatus(verificationStatus != null ? verificationStatus : "UNVERIFIED")
                     .accountStatus(accountStatus)
                     .authorities(authorities)
                     .build();

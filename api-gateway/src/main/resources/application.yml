@@ -4,15 +4,16 @@ server:
 spring:
   application:
     name: api-gateway
+  codec:
+    max-in-memory-size: 16MB
   cloud:
     gateway:
       globalcors:
         cors-configurations:
           '[/**]':
-            allowedOrigins:
-              - "http://localhost:5173"
-              - "http://127.0.0.1:5173"
-              - "http://localhost:3000"
+            allowedOriginPatterns:
+              - "http://localhost:*"
+              - "http://127.0.0.1:*"
             allowedMethods:
               - GET
               - POST
@@ -26,37 +27,58 @@ spring:
       default-filters:
         - RemoveRequestHeader=X-Internal-Service-Key
       routes:
-        # 1. Identity Service Route
+        # 0. Specific cross-prefix routes MUST come before broader service routes
+        - id: interaction-reviews-specific-route
+          uri: ${INTERACTION_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/api/v1/users/*/reviews, /api/v1/transactions/*/reviews
+
+        - id: listing-admin-mod-route
+          uri: ${LISTING_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/admin/categories/**, /api/v1/admin/listings/**, /api/v1/moderation/listings/**
+
+        - id: transaction-mod-route
+          uri: ${TRANSACTION_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/v1/moderation/transactions/**
+
+        - id: billing-admin-route
+          uri: ${BILLING_SERVICE_URL:http://localhost:8086}
+          predicates:
+            - Path=/api/v1/admin/billing/**
+
+        # 1. Identity Service Route (Port 8081 -> stu_identity_db)
         - id: identity-service-route
           uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
           predicates:
-            - Path=/api/v1/auth/**, /api/v1/users/**, /api/v1/students/**
+            - Path=/api/v1/auth/**, /api/v1/users/**, /api/v1/students/**, /api/v1/uploads/**, /api/v1/admin/users/**, /api/v1/admin/logs/**, /api/v1/admin/analytics/**
 
-        # 2. Listing Service Route
+        # 2. Listing Service Route (Port 8082 -> stu_listing_db)
         - id: listing-service-route
           uri: ${LISTING_SERVICE_URL:http://localhost:8082}
           predicates:
             - Path=/api/v1/listings/**, /api/v1/categories/**
 
-        # 3. Interaction Service Route
+        # 3. Interaction Service Route (Port 8083 -> stu_interaction_db)
         - id: interaction-service-route
           uri: ${INTERACTION_SERVICE_URL:http://localhost:8083}
           predicates:
-            - Path=/api/v1/interactions/**, /api/v1/chats/**, /api/v1/conversations/**, /api/v1/reviews/**, /api/v1/comments/**, /api/v1/favorites/**
+            - Path=/api/v1/interactions/**, /api/v1/chats/**, /api/v1/conversations/**, /api/v1/reviews/**, /api/v1/comments/**, /api/v1/favorites/**, /api/v1/notifications/**
 
-        # 4. Transaction Service Route
+        # 4. Transaction Service Route (Port 8084 -> stu_transaction_db)
         - id: transaction-service-route
           uri: ${TRANSACTION_SERVICE_URL:http://localhost:8084}
           predicates:
             - Path=/api/v1/transactions/**, /api/v1/orders/**, /api/v1/meetups/**
 
-        # 5. Moderation Service Route
+        # 5. Moderation Service Route (Port 8085 -> stu_moderation_db)
         - id: moderation-service-route
           uri: ${MODERATION_SERVICE_URL:http://localhost:8085}
           predicates:
             - Path=/api/v1/moderation/**, /api/v1/reports/**
 
-        # 6. Billing Service Route (Listing Fees Only)
+        # 6. Billing Service Route (Port 8086 -> stu_billing_db)
         - id: billing-service-route
           uri: ${BILLING_SERVICE_URL:http://localhost:8086}
           predicates:

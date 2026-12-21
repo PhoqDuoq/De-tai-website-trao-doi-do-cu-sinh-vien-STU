@@ -4,6 +4,30 @@ param (
     [string]$Action
 )
 
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+Set-Location $repoRoot
+
+$javaExe = $null
+$candidates = @(
+    "$env:JAVA_HOME\bin\java.exe",
+    "C:\Users\mikes\tools\jdk-21\bin\java.exe",
+    "C:\Program Files\Eclipse Adoptium\jdk-21*\bin\java.exe",
+    "C:\Program Files\Java\jdk-21*\bin\java.exe"
+)
+foreach ($c in $candidates) {
+    if ($c -and -not $c.StartsWith("\bin\")) {
+        $resolved = Resolve-Path $c -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($resolved -and (Test-Path $resolved.Path)) {
+            $javaExe = $resolved.Path
+            break
+        }
+    }
+}
+if (-not $javaExe) {
+    $cmdJava = Get-Command java -ErrorAction SilentlyContinue
+    if ($cmdJava) { $javaExe = $cmdJava.Source } else { $javaExe = "java" }
+}
+
 $services = @(
     @{ Name = "identity-service"; Port = 8081 },
     @{ Name = "listing-service"; Port = 8082 },
@@ -14,7 +38,7 @@ $services = @(
     @{ Name = "api-gateway"; Port = 8080 }
 )
 
-$logsDir = Join-Path $PSScriptRoot "..\logs"
+$logsDir = Join-Path $repoRoot "logs"
 if (-not (Test-Path $logsDir)) {
     New-Item -ItemType Directory -Path $logsDir -Force | Out-Null
 }
@@ -27,13 +51,12 @@ function Stop-AllServices {
         foreach ($item in $savedPids) {
             try {
                 Stop-Process -Id $item.CmdPid -Force -ErrorAction SilentlyContinue
-                Write-Host "Killed CMD process for $($item.Service) (PID: $($item.CmdPid))"
+                Write-Host "Killed process for $($item.Service) (PID: $($item.CmdPid))"
             } catch {}
         }
         Remove-Item $pidsFile -Force -ErrorAction SilentlyContinue
     }
 
-    # Clean up by listening ports 8080-8086
     foreach ($svc in $services) {
         $port = $svc.Port
         $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
@@ -50,28 +73,35 @@ function Start-AllServices {
     Stop-AllServices
     Start-Sleep -Seconds 2
 
+    Write-Host "Using Java binary: $javaExe"
     $pidList = @()
-    $processClass = [wmiclass]"Win32_Process"
 
     foreach ($svc in $services) {
         $name = $svc.Name
         $port = $svc.Port
-        $jarRel = ".\$name\target\$name-1.0.0-SNAPSHOT.jar"
-        $logFile = "logs\$name.log"
+        $jarRel = "$name\target\$name-1.0.0-SNAPSHOT.jar"
+        $jarFull = Join-Path $repoRoot $jarRel
+        $logOut = Join-Path $logsDir "$name.log"
+        $logErr = Join-Path $logsDir "$name.err.log"
 
-        if (-not (Test-Path $jarRel)) {
-            Write-Error "JAR not found: $jarRel"
+        if (-not (Test-Path $jarFull)) {
+            Write-Error "JAR not found: $jarFull. Run 'mvn clean install -Dmaven.test.skip=true' first."
             continue
         }
 
-        $cmd = "cmd.exe /c java -Xms128m -Xmx256m -jar $jarRel > $logFile 2>&1"
-        $result = $processClass.Create($cmd, $PWD.Path, $null)
+        $proc = Start-Process -FilePath $javaExe `
+            -ArgumentList "-Xms128m", "-Xmx256m", "-Dfile.encoding=UTF-8", "-jar", $jarRel `
+            -WorkingDirectory $repoRoot `
+            -RedirectStandardOutput $logOut `
+            -RedirectStandardError $logErr `
+            -WindowStyle Hidden `
+            -PassThru
 
-        if ($result.ReturnValue -eq 0) {
-            Write-Host "Started $name on port $port (CMD PID: $($result.ProcessId))"
-            $pidList += [PSCustomObject]@{ Service = $name; Port = $port; CmdPid = $result.ProcessId }
+        if ($proc) {
+            Write-Host "Started $name on port $port (PID: $($proc.Id))"
+            $pidList += [PSCustomObject]@{ Service = $name; Port = $port; CmdPid = $proc.Id }
         } else {
-            Write-Error "Failed to launch $name (WMI return code: $($result.ReturnValue))"
+            Write-Error "Failed to launch $name"
         }
     }
 
@@ -109,16 +139,8 @@ function Check-Status {
 }
 
 switch ($Action) {
-    "start" {
-        Start-AllServices
-    }
-    "stop" {
-        Stop-AllServices
-    }
-    "status" {
-        Check-Status
-    }
-    "restart" {
-        Start-AllServices
-    }
+    "start" { Start-AllServices }
+    "stop" { Stop-AllServices }
+    "status" { Check-Status }
+    "restart" { Start-AllServices }
 }
