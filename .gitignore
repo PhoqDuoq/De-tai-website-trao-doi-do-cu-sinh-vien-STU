@@ -1,6 +1,4 @@
-# =========================
-# Build artifacts (Java / Maven / Node / Vite)
-# =========================
+# Build artifacts
 target/
 **/target/
 dist/
@@ -9,31 +7,16 @@ build/
 **/build/
 out/
 **/out/
-*.class
-*.jar
-*.war
-*.ear
-!.mvn/wrapper/maven-wrapper.jar
-hs_err_pid*
-replay_pid*
-surefire-reports/
-**/surefire-reports/
 
-# =========================
-# Node dependencies & caches
-# =========================
+# Node dependencies
 node_modules/
 **/node_modules/
-.vite/
-**/.vite/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# =========================
-# Environment & secrets (keep .env.example!)
-# =========================
+# Environment files
 .env
 *.env
 .env.*
@@ -46,38 +29,19 @@ application-local.yml
 **/application-local.yml
 application-secret.yml
 **/application-secret.yml
+
+# Khoá bí mật, chứng chỉ, file đăng nhập dịch vụ
 *.pem
 *.key
-*.jks
 *.p12
+*.pfx
+*.jks
+*.keystore
+*credentials*.json
+*service-account*.json
+.claude/settings.local.json
 
-# =========================
-# Runtime uploads, logs & DB backups
-# =========================
-uploads/
-**/uploads/
-*.log
-logs/
-**/logs/
-*.dump
-*.sql.gz
-*.bak
-
-# =========================
-# Testing & coverage (Playwright / Vitest / JUnit)
-# =========================
-coverage/
-**/coverage/
-test-results/
-**/test-results/
-playwright-report/
-**/playwright-report/
-blob-report/
-playwright/.cache/
-
-# =========================
-# IDEs & Editors
-# =========================
+# IDEs and Editors
 .idea/
 *.iml
 *.iws
@@ -89,37 +53,44 @@ playwright/.cache/
 *.sln
 *.sw?
 *~
-~$*
 
-# =========================
-# Operating System & Python cache
-# =========================
+# Operating System Files
 .DS_Store
 Thumbs.db
 desktop.ini
-__pycache__/
-*.py[cod]
 
-# =========================
-# Temporary / Scratch / AI tool configs
-# =========================
+# Log files
+*.log
+logs/
+**/logs/
+
+# Temporary / Scratch
 tmp/
 temp/
 *.tmp
+*.bak
 *.pid
-*.orig
-*.rej
+.vite/
+**/.vite/
+__pycache__/
+*.py[cod]
+coverage/
+**/coverage/
+test-results/
+playwright-report/
+*.dump
+*.sql.gz
+~$*
 .agents/
 .claude/
-.cursor/
-.gemini/
-
-# =========================
-# Heavy / Non-essential local assets (không ảnh hưởng khi pull về chạy)
-# =========================
-demo/
 hinh anh/
-docs/evidence/
-# Báo cáo Word/PDF nặng (không đẩy lên GitHub)
-docs/*.docx
-docs/*.pdf
+demo/
+docs/*
+!docs/database/
+!docs/API_CONTRACTS.md
+!docs/FRONTEND_API_CONTRACT_MATRIX.md
+!docs/FRONTEND_ROUTE_MATRIX.md
+
+# Video tin đăng do listing-service lưu
+uploads/
+**/uploads/

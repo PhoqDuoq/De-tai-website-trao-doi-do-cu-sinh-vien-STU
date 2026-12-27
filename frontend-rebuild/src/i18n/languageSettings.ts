@@ -1,22 +1,22 @@
+// Danh sách ngôn ngữ và việc admin bật/tắt từng ngôn ngữ.
 import { useEffect, useState } from 'react';
 
 export type ManagedLanguageCode = 'vi' | 'en' | 'ja' | 'ko' | 'zh' | 'fr';
 
 export interface ManagedLanguage {
   code: ManagedLanguageCode;
-  nameVi: string;
   nameNative: string;
   apiName: string;
   required?: boolean;
 }
 
 export const MANAGED_LANGUAGES: ManagedLanguage[] = [
-  { code: 'vi', nameVi: 'Tiếng Việt', nameNative: 'Tiếng Việt', apiName: 'Vietnamese', required: true },
-  { code: 'en', nameVi: 'Tiếng Anh', nameNative: 'English', apiName: 'English' },
-  { code: 'ja', nameVi: 'Tiếng Nhật', nameNative: '日本語', apiName: 'Japanese' },
-  { code: 'ko', nameVi: 'Tiếng Hàn', nameNative: '한국어', apiName: 'Korean' },
-  { code: 'zh', nameVi: 'Tiếng Trung', nameNative: '中文', apiName: 'Simplified Chinese' },
-  { code: 'fr', nameVi: 'Tiếng Pháp', nameNative: 'Français', apiName: 'French' },
+  { code: 'vi', nameNative: 'Tiếng Việt', apiName: 'Vietnamese', required: true },
+  { code: 'en', nameNative: 'English', apiName: 'English' },
+  { code: 'ja', nameNative: '日本語', apiName: 'Japanese' },
+  { code: 'ko', nameNative: '한국어', apiName: 'Korean' },
+  { code: 'zh', nameNative: '中文', apiName: 'Simplified Chinese' },
+  { code: 'fr', nameNative: 'Français', apiName: 'French' },
 ];
 
 export const ENABLED_LANGUAGES_KEY = 'stu_enabled_languages';

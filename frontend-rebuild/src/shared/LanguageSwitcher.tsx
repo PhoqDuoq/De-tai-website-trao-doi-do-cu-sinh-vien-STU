@@ -89,7 +89,7 @@ export function LanguageFlag({ code, size = 22 }: { code: ManagedLanguageCode; s
 const FLAG_IMAGES: string[] = ['vi', 'en', 'ja', 'ko', 'zh']; // có ảnh trong public/flags, ngôn ngữ khác dùng cờ SVG
 
 export function LanguageSwitcher() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const enabled = useEnabledLanguages();
   const [open, setOpen] = useState(false);
   const [translatingCode, setTranslatingCode] = useState<ManagedLanguageCode | null>(null);
@@ -146,17 +146,17 @@ export function LanguageSwitcher() {
 
     const isCached = code === 'vi' || Boolean(getCachedBundle(code));
     if (!isCached) {
-      setToastMsg({ text: `Đang dịch giao diện sang ${langInfo.nameVi}...` });
+      setToastMsg({ text: t('language.translating', { name: t(`language.names.${code}`) }) });
     }
 
     setTranslatingCode(code);
     try {
       await translateWithGemini(code, langInfo.apiName);
       if (!isCached) {
-        setToastMsg({ text: `Đã chuyển sang ${langInfo.nameNative}` });
+        setToastMsg({ text: i18n.t('language.switched', { name: langInfo.nameNative }) });
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Không thể dịch ngôn ngữ lúc này.';
+      const msg = err instanceof Error ? err.message : t('language.failed');
       setToastMsg({ text: msg, isError: true });
     } finally {
       setTranslatingCode(null);
@@ -171,8 +171,8 @@ export function LanguageSwitcher() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
-        aria-label="Chọn ngôn ngữ"
-        title="Chọn ngôn ngữ hiển thị"
+        aria-label={t('language.choose')}
+        title={t('language.chooseTitle')}
         disabled={Boolean(translatingCode)}
         onClick={() => setOpen((prev) => !prev)}
       >
@@ -181,7 +181,7 @@ export function LanguageSwitcher() {
       </button>
 
       {open && (
-        <div id={menuId} role="menu" aria-label="Danh sách ngôn ngữ" className="popover lang-panel">
+        <div id={menuId} role="menu" aria-label={t('language.list')} className="popover lang-panel">
           {visibleLanguages.map((item) => {
             const isSelected = item.code === activeCode;
             return (

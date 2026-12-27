@@ -16,4 +16,6 @@ public class AuthResponse {
     private UserProfileResponse user;
     private Boolean verificationEmailSent;
     private String verificationMessage;
+    /** Đăng nhập Google khi chưa có tài khoản: email đã được gửi mã đăng ký (không có token). */
+    private String signupEmail;
 }
