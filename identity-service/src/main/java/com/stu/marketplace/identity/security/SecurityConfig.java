@@ -16,6 +16,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import java.util.concurrent.Semaphore;
+
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -27,7 +29,19 @@ public class SecurityConfig {
 
     @Bean
     public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+        // Mỗi lần so mật khẩu chiếm trọn một nhân CPU ~70ms: chừa nửa số nhân cho yêu cầu khác khi nhiều người đăng nhập cùng lúc.
+        Semaphore slots = new Semaphore(Math.max(1, Runtime.getRuntime().availableProcessors() / 2), true);
+        return new BCryptPasswordEncoder() {
+            @Override
+            public boolean matches(CharSequence rawPassword, String encodedPassword) {
+                slots.acquireUninterruptibly();
+                try {
+                    return super.matches(rawPassword, encodedPassword);
+                } finally {
+                    slots.release();
+                }
+            }
+        };
     }
 
     @Bean
@@ -45,6 +59,7 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers("/api/v1/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/*/public", "/api/v1/users/{id}/public").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/by-handle/*/public", "/api/v1/users/avatars/*").permitAll()
                         .requestMatchers("/api/v1/students/verifications/{id}/review").hasAnyRole("ADMIN", "MODERATOR")
                         .requestMatchers("/api/v1/students/verifications").hasAnyRole("ADMIN", "MODERATOR")
                         .anyRequest().authenticated()

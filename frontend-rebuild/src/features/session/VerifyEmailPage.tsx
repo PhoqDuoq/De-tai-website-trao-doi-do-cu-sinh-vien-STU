@@ -1,11 +1,13 @@
 import { useEffect, useState, useRef } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { CheckCircle2, AlertCircle, ArrowRight, Loader2 } from 'lucide-react';
 import { publicApi, type Envelope } from '@/shared/api';
 import { Button } from '@/shared/ui';
 import { useSession } from './Session';
 
 export function VerifyEmailPage() {
+  const { t } = useTranslation();
   const [params] = useSearchParams();
   const token = params.get('token');
   const navigate = useNavigate();
@@ -16,14 +18,14 @@ export function VerifyEmailPage() {
   const handled = useRef(false);
 
   useEffect(() => {
-    document.title = 'Xác minh email | STU Marketplace';
-  }, []);
+    document.title = t('auth.verifyTitle');
+  }, [t]);
 
   useEffect(() => {
     if (handled.current) return;
     if (!token) {
       setStatus('error');
-      setErrorMessage('Không tìm thấy mã xác minh email trong liên kết.');
+      setErrorMessage(t('auth.verifyNoToken'));
       return;
     }
 
@@ -45,31 +47,42 @@ export function VerifyEmailPage() {
             if (session.status === 'authenticated' || localStorage.getItem('accessToken')) {
               navigate('/account/profile', {
                 replace: true,
-                state: { notice: 'Đã xác minh email STU thành công!' },
+                state: { notice: t('auth.verifiedNotice') },
               });
             } else {
               navigate('/login?verified=true', {
                 replace: true,
-                state: { notice: 'Đã xác minh email thành công! Vui lòng đăng nhập.' },
+                state: { notice: t('auth.verifiedLoginNotice') },
               });
             }
           }, 1500);
         } else {
           setStatus('error');
-          setErrorMessage(data.message || 'Mã xác minh không hợp lệ hoặc đã hết hạn.');
+          setErrorMessage(data.message || t('auth.verifyInvalid'));
         }
       } catch (err: any) {
         setStatus('error');
-        const msg = err.response?.data?.message || err.message || 'Mã xác minh email không hợp lệ hoặc đã hết hạn.';
+        const msg = err.response?.data?.message || err.message || t('auth.verifyEmailInvalid');
         setErrorMessage(msg);
       }
     })();
   }, [token, session.status, navigate]);
 
   return (
-    <section className="container" style={{ maxWidth: 540, margin: '60px auto', padding: '0 16px' }}>
-      <div style={{ background: '#ffffff', borderRadius: 16, padding: '40px 32px', textAlign: 'center', boxShadow: '0 4px 20px rgba(0,0,0,0.06)', border: '1px solid #e2e8f0' }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 64, height: 64, borderRadius: '50%', marginBottom: 20, background: status === 'loading' ? '#f1f5f9' : status === 'success' ? '#dcfce7' : '#fee2e2' }}>
+    <section>
+      <div style={{ textAlign: 'center' }}>
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 64,
+            height: 64,
+            borderRadius: '50%',
+            marginBottom: 20,
+            background: status === 'loading' ? '#f1f5f9' : status === 'success' ? '#dcfce7' : '#fee2e2',
+          }}
+        >
           {status === 'loading' ? (
             <Loader2 size={32} color="#64748b" className="animate-spin" />
           ) : status === 'success' ? (
@@ -79,18 +92,20 @@ export function VerifyEmailPage() {
           )}
         </div>
 
-        <h1 style={{ fontSize: 24, fontWeight: 700, color: '#0f172a', marginBottom: 12 }}>
-          {status === 'loading' ? 'Đang xác minh email STU…' : status === 'success' ? 'Xác minh email thành công!' : 'Xác minh không thành công'}
+        <h1 style={{ marginBottom: 12 }}>
+          {status === 'loading'
+            ? t('auth.verifying')
+            : status === 'success'
+              ? t('auth.verifiedSuccess')
+              : t('auth.verifyFailed')}
         </h1>
 
         <p style={{ color: '#475569', fontSize: 15, lineHeight: 1.6, marginBottom: 28 }}>
-          {status === 'loading' ? (
-            'Hệ thống đang kiểm tra mã xác minh từ liên kết của bạn. Vui lòng chờ trong giây lát…'
-          ) : status === 'success' ? (
-            'Địa chỉ email STU của bạn đã được xác minh hợp lệ. Hệ thống đang tự động chuyển hướng…'
-          ) : (
-            errorMessage
-          )}
+          {status === 'loading'
+            ? t('auth.verifyingDesc')
+            : status === 'success'
+              ? t('auth.verifiedDesc')
+              : errorMessage}
         </p>
 
         {status === 'success' && (
@@ -106,7 +121,7 @@ export function VerifyEmailPage() {
               }}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
             >
-              Tiếp tục ngay <ArrowRight size={16} />
+              {t('auth.continueNow')} <ArrowRight size={16} />
             </Button>
           </div>
         )}
@@ -114,10 +129,10 @@ export function VerifyEmailPage() {
         {status === 'error' && (
           <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
             <Link className="button primary" to="/login">
-              Đến trang đăng nhập
+              {t('auth.goToLogin')}
             </Link>
             <Link className="button" to="/">
-              Về trang chủ
+              {t('auth.goHome')}
             </Link>
           </div>
         )}

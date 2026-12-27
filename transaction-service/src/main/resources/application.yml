@@ -19,21 +19,23 @@ spring:
       connection-timeout: 20000
       max-lifetime: 1800000
   jpa:
+    open-in-view: false # trả kết nối DB ngay khi xong truy vấn, không giữ tới hết request
     hibernate:
       ddl-auto: validate
     show-sql: false
     properties:
       hibernate:
         format_sql: true
+        default_batch_fetch_size: 50 # nạp quan hệ theo lô, tránh mỗi dòng một truy vấn
         dialect: org.hibernate.dialect.MySQLDialect
 
 jwt:
-  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  secret: ${JWT_SECRET}
   expiration-ms: ${JWT_EXPIRATION_MS:86400000}
 
 stu:
   security:
-    internal-service-key: ${INTERNAL_SERVICE_KEY:stu-marketplace-internal-secret-key-2026}
+    internal-service-key: ${INTERNAL_SERVICE_KEY}
 
 listing:
   service:

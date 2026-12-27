@@ -74,7 +74,7 @@ export async function translateWithGemini(
   // 2. Call Gemini API dynamically
   const apiKey = (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim();
   if (!apiKey) {
-    throw new Error('Thiếu biến môi trường VITE_GEMINI_API_KEY trong file .env.');
+    throw new Error(i18n.t('language.missingKey'));
   }
 
   const prompt = [
@@ -82,7 +82,7 @@ export async function translateWithGemini(
     `Translate every string VALUE in the following JSON from Vietnamese (vi) to ${targetLangName} (${targetLangCode}).`,
     `STRICT RULES:`,
     `1. Keep EVERY JSON key and nested structure IDENTICAL. Do NOT add, remove, or rename any key.`,
-    `2. Preserve ALL interpolation placeholders verbatim, such as {{count}}, {{name}}, {{keyword}}, {{page}}, {{total}}, {{percent}}, {{index}}, {{title}}.`,
+    `2. Preserve ALL interpolation placeholders verbatim, such as {{count}}, {{name}}, {{keyword}}, {{page}}, {{total}}, {{percent}}, {{index}}, {{title}}, and tags such as <b>…</b>, <safety>…</safety>.`,
     `3. Preserve brand/product names like "STU", "STU Marketplace", "VNPay", "Chat", "Admin", "Moderator".`,
     `4. Keep UI strings concise, natural, and idiomatic for ${targetLangName}.`,
     `5. Return ONLY valid JSON.`,
@@ -112,7 +112,7 @@ export async function translateWithGemini(
         };
         const rawText = result.candidates?.[0]?.content?.parts?.[0]?.text;
         if (!rawText) {
-          throw new Error(`Gemini API (${model}) trả về nội dung rỗng.`);
+          throw new Error(i18n.t('language.emptyResponse', { model }));
         }
         const translatedJson = JSON.parse(rawText) as Record<string, unknown>;
         saveCachedBundle(targetLangCode, translatedJson);
@@ -122,7 +122,7 @@ export async function translateWithGemini(
       }
 
       const errText = await response.text();
-      lastError = new Error(`Gemini API (${model}) lỗi HTTP ${response.status}: ${errText}`);
+      lastError = new Error(i18n.t('language.httpError', { model, status: response.status, detail: errText }));
 
       if (response.status === 503 || response.status === 429) {
         await sleep(1200 * attempt);
@@ -132,5 +132,5 @@ export async function translateWithGemini(
     }
   }
 
-  throw lastError || new Error('Không thể kết nối tới Gemini API để dịch ngôn ngữ.');
+  throw lastError || new Error(i18n.t('language.unreachable'));
 }
