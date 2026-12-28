@@ -89,10 +89,6 @@ export function ModeratorListingsPage() {
     }
   };
 
-  const highlightedToeicListing = listings.find((l) =>
-    l.title?.toLowerCase().includes('combo sách luyện thi toeic economy 1000 rc + lc')
-  );
-
   const filteredListings = listings.filter((l) => {
     const matchesSearch =
       !searchQuery ||
@@ -127,24 +123,6 @@ export function ModeratorListingsPage() {
           Làm mới tin đăng
         </Button>
       </div>
-
-      {/* Highlighted Listing Notification Banner (Title only, no price) */}
-      {highlightedToeicListing && (
-        <div
-          onClick={() => toast.info(`Thông báo sản phẩm: ${highlightedToeicListing.title}`)}
-          className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-between gap-3 text-indigo-900 cursor-pointer hover:bg-indigo-100/70 transition"
-        >
-          <div className="flex items-center gap-2.5 text-sm">
-            <FileCheck className="w-5 h-5 text-indigo-600 shrink-0" />
-            <span>
-              <strong>Thông báo tin đăng:</strong> {highlightedToeicListing.title}
-            </span>
-          </div>
-          <span className="text-xs font-semibold text-indigo-600 whitespace-nowrap">
-            Nhấn để hiện thông báo
-          </span>
-        </div>
-      )}
 
       {/* Filter and Search */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col sm:flex-row gap-3">
