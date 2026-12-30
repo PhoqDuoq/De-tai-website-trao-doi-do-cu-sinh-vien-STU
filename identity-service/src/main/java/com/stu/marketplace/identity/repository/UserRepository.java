@@ -1,9 +1,17 @@
 package com.stu.marketplace.identity.repository;
 
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
 import com.stu.marketplace.identity.entity.User;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -11,11 +19,35 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByEmail(String email);
 
-    Optional<User> findByStudentCode(String studentCode);
-
     boolean existsByEmail(String email);
 
     boolean existsByStudentCode(String studentCode);
 
+    Optional<User> findByHandle(String handle);
+
+    boolean existsByHandle(String handle);
+
     Optional<User> findByEmailOrStudentCode(String email, String studentCode);
+
+    /** Ghi lần hoạt động mà không đụng updated_at của hồ sơ. */
+    @Modifying
+    @Query("update User u set u.lastActiveAt = :at where u.id = :id")
+    int touchLastActive(@Param("id") Long id, @Param("at") LocalDateTime at);
+
+    /** Mở khoá tạm đã quá hạn kèm nhật ký, trả về số tài khoản; định nghĩa ở docs/database/migrations/2026-12-24_stored_routines.sql. */
+    @Query(value = "CALL sp_release_expired_locks(:now)", nativeQuery = true)
+    int releaseExpiredLocks(@Param("now") LocalDateTime now);
+
+    /** Bị khoá vĩnh viễn từ trước thời điểm này. */
+    @Query("select u from User u where u.accountStatus = com.stu.marketplace.identity.entity.AccountStatus.LOCKED and u.permanentlyLockedAt < :before order by u.permanentlyLockedAt")
+    List<User> findDueForCleanup(@Param("before") LocalDateTime before);
+
+    /** Đang bị khoá nhưng còn có thể được mở lại: tin ẩn của họ không được dọn. */
+    @Query("select u.id from User u where u.accountStatus = com.stu.marketplace.identity.entity.AccountStatus.LOCKED and u.permanentlyLockedAt is null")
+    List<Long> findTemporarilyLockedIds();
+
+    /** Kiểm lại và khoá dòng ngay trước khi xoá: vừa được mở khoá thì không còn khớp. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id and u.accountStatus = com.stu.marketplace.identity.entity.AccountStatus.LOCKED and u.permanentlyLockedAt < :before")
+    Optional<User> lockForCleanup(@Param("id") Long id, @Param("before") LocalDateTime before);
 }

@@ -14,4 +14,8 @@ public class AuthResponse {
     private String tokenType = "Bearer";
     private long expiresIn;
     private UserProfileResponse user;
+    private Boolean verificationEmailSent;
+    private String verificationMessage;
+    /** Đăng nhập Google khi chưa có tài khoản: email đã được gửi mã đăng ký (không có token). */
+    private String signupEmail;
 }

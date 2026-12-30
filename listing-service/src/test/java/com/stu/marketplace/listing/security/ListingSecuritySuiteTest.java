@@ -10,7 +10,6 @@ import com.stu.marketplace.listing.dto.PagedResponse;
 import com.stu.marketplace.listing.dto.UpdateListingRequest;
 import com.stu.marketplace.listing.entity.*;
 import com.stu.marketplace.listing.repository.CategoryRepository;
-import com.stu.marketplace.listing.repository.ListingImageRepository;
 import com.stu.marketplace.listing.repository.ListingRepository;
 import com.stu.marketplace.listing.repository.ListingStatusHistoryRepository;
 import com.stu.marketplace.listing.service.CategoryService;
@@ -21,8 +20,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
@@ -49,9 +46,6 @@ public class ListingSecuritySuiteTest {
     private CategoryRepository categoryRepository;
 
     @Mock
-    private ListingImageRepository imageRepository;
-
-    @Mock
     private ListingStatusHistoryRepository historyRepository;
 
     private CategoryService categoryService;
@@ -70,7 +64,7 @@ public class ListingSecuritySuiteTest {
     void setUp() {
         tokenValidator = new JwtTokenValidator(secret);
         categoryService = new CategoryService(categoryRepository);
-        listingService = new ListingService(listingRepository, categoryRepository, imageRepository, historyRepository, categoryService);
+        listingService = new ListingService(listingRepository, categoryRepository, historyRepository, categoryService, org.mockito.Mockito.mock(com.stu.marketplace.listing.service.KeywordGuard.class), org.mockito.Mockito.mock(com.stu.marketplace.listing.service.ListingFeeClient.class), org.mockito.Mockito.mock(com.stu.marketplace.listing.service.ListingMediaService.class));
 
         category = Category.builder().id(1L).name("Sách").slug("sach").isActive(true).build();
 
@@ -250,6 +244,7 @@ public class ListingSecuritySuiteTest {
 
     @Test
     @DisplayName("SEC-03: Public searchListings unconditionally enforces status=PUBLISHED")
+    @SuppressWarnings("unchecked")
     void testSearchListings_PublicQuery_OnlyPublished() {
         ListingFilterRequest filter = new ListingFilterRequest();
         filter.setStatus(ListingStatus.PENDING_REVIEW); // Attempt to query pending listings!
@@ -257,7 +252,7 @@ public class ListingSecuritySuiteTest {
         Page<Listing> emptyPage = new PageImpl<>(Collections.emptyList());
         when(listingRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(emptyPage);
 
-        PagedResponse<ListingResponse> response = listingService.searchListings(filter);
+        PagedResponse<ListingResponse> response = listingService.searchListings(filter, false);
 
         assertNotNull(response);
         verify(listingRepository).findAll(any(Specification.class), any(Pageable.class));

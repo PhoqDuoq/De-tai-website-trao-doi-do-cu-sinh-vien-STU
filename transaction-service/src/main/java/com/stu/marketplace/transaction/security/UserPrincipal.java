@@ -15,18 +15,9 @@ public class UserPrincipal implements UserDetails {
 
     private final Long id;
     private final String email;
-    private final String fullName;
     private final String studentCode;
-    private final String role;
-    private final String verificationStatus;
     private final String accountStatus;
     private final Collection<? extends GrantedAuthority> authorities;
-
-    public boolean isStaff() {
-        return "ADMIN".equalsIgnoreCase(role) || "MODERATOR".equalsIgnoreCase(role)
-                || (authorities != null && authorities.stream().anyMatch(a ->
-                "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_MODERATOR".equals(a.getAuthority())));
-    }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
@@ -50,8 +41,7 @@ public class UserPrincipal implements UserDetails {
 
     @Override
     public boolean isAccountNonLocked() {
-        return !"LOCKED".equalsIgnoreCase(accountStatus) && !"BANNED".equalsIgnoreCase(accountStatus)
-                && !"SUSPENDED".equalsIgnoreCase(accountStatus);
+        return !"LOCKED".equalsIgnoreCase(accountStatus) && !"SUSPENDED".equalsIgnoreCase(accountStatus);
     }
 
     @Override

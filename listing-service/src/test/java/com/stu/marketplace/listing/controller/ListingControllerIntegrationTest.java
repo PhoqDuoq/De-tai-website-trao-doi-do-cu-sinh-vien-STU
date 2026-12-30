@@ -31,7 +31,7 @@ class ListingControllerIntegrationTest {
             }
         };
 
-        ListingService listingService = new ListingService(null, null, null, null, null) {
+        ListingService listingService = new ListingService(null, null, null, null, null, null, null) {
             @Override
             public PagedResponse<ListingResponse> searchListings(ListingFilterRequest filter, boolean isStaff) {
                 return PagedResponse.<ListingResponse>builder()
@@ -45,7 +45,7 @@ class ListingControllerIntegrationTest {
             }
         };
 
-        ListingController listingController = new ListingController(listingService);
+        ListingController listingController = new ListingController(listingService, new com.stu.marketplace.listing.service.PriceCheckService("", "http://localhost"));
         CategoryController categoryController = new CategoryController(categoryService);
         mockMvc = MockMvcBuilders.standaloneSetup(listingController, categoryController).build();
     }

@@ -1,8 +1,6 @@
 package com.stu.marketplace.listing.security;
 
-import com.stu.marketplace.common.client.InternalServiceClient;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -24,38 +22,28 @@ public class SecurityConfig {
     private final JwtAuthenticationEntryPoint authenticationEntryPoint;
 
     @Bean
-    public InternalServiceClient internalServiceClient(
-            @Value("${stu.security.internal-service-key:stu-marketplace-internal-secret-key-2026}") String key) {
-        return new InternalServiceClient(key);
-    }
-
-    @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
-                .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint(authenticationEntryPoint)
-                        .accessDeniedHandler((req, res, e) -> {
-                            res.setStatus(403);
-                            res.setContentType("application/json;charset=UTF-8");
-                            res.getWriter().write("{\"success\":false,\"code\":403,\"message\":\"Bạn không có quyền truy cập chức năng này!\"}");
-                        })
-                )
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/**", "/error").permitAll()
-                        .requestMatchers("/internal/**").hasAnyRole("INTERNAL_SERVICE", "ADMIN")
+                        .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/categories/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/listings").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/listings/{id:[0-9]+}").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/listings/{id:[0-9]+}/price-check").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/listings/media/*").permitAll()
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/listings/{id:[0-9]+}/boost").hasAnyRole("INTERNAL_SERVICE", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/listings/{id:[0-9]+}/sold-sync").hasAnyRole("INTERNAL_SERVICE", "ADMIN")
+                        .requestMatchers("/api/v1/listings/internal/**").hasRole("INTERNAL_SERVICE")
                         .requestMatchers(HttpMethod.GET, "/api/v1/listings/pending").hasAnyRole("ADMIN", "MODERATOR")
+                        .requestMatchers("/api/v1/listings/admin/**").hasAnyRole("ADMIN", "MODERATOR")
                         .requestMatchers(HttpMethod.POST, "/api/v1/categories/**").hasAnyRole("ADMIN", "MODERATOR")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/categories/**").hasAnyRole("ADMIN", "MODERATOR")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/categories/**").hasAnyRole("ADMIN", "MODERATOR")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/categories/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/listings/{id}/moderate").hasAnyRole("ADMIN", "MODERATOR")
-                        .requestMatchers("/api/v1/moderation/**").hasAnyRole("ADMIN", "MODERATOR")
-                        .requestMatchers("/api/v1/admin/categories/**").hasRole("ADMIN")
-                        .requestMatchers("/api/v1/admin/listings/**").hasAnyRole("ADMIN", "MODERATOR")
                         .requestMatchers("/api/v1/listings/my-listings").authenticated()
                         .anyRequest().authenticated()
                 );

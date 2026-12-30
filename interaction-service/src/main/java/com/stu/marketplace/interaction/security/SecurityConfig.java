@@ -1,8 +1,6 @@
 package com.stu.marketplace.interaction.security;
 
-import com.stu.marketplace.common.client.InternalServiceClient;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -24,31 +22,19 @@ public class SecurityConfig {
     private final JwtAuthenticationEntryPoint authenticationEntryPoint;
 
     @Bean
-    public InternalServiceClient internalServiceClient(
-            @Value("${stu.security.internal-service-key:stu-marketplace-internal-secret-key-2026}") String key) {
-        return new InternalServiceClient(key);
-    }
-
-    @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
-                .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint(authenticationEntryPoint)
-                        .accessDeniedHandler((req, res, e) -> {
-                            res.setStatus(403);
-                            res.setContentType("application/json;charset=UTF-8");
-                            res.getWriter().write("{\"success\":false,\"code\":403,\"message\":\"Bạn không có quyền truy cập chức năng này!\"}");
-                        })
-                )
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/**", "/error").permitAll()
-                        .requestMatchers("/internal/**").hasAnyRole("INTERNAL_SERVICE", "ADMIN")
+                        .requestMatchers("/actuator/**").permitAll()
+                        // Trình duyệt không gắn được header Authorization vào WebSocket; ChatSocket tự kiểm tra token.
+                        .requestMatchers(HttpMethod.GET, com.stu.marketplace.interaction.realtime.WebSocketConfig.PATH).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/comments/listing/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/favorites/count/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/reviews/user/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/users/*/reviews").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/conversations/user/*/response-stats").permitAll()
                         .anyRequest().authenticated()
                 );
 

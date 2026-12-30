@@ -4,30 +4,6 @@ param (
     [string]$Action
 )
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-Set-Location $repoRoot
-
-$javaExe = $null
-$candidates = @(
-    "$env:JAVA_HOME\bin\java.exe",
-    "C:\Users\mikes\tools\jdk-21\bin\java.exe",
-    "C:\Program Files\Eclipse Adoptium\jdk-21*\bin\java.exe",
-    "C:\Program Files\Java\jdk-21*\bin\java.exe"
-)
-foreach ($c in $candidates) {
-    if ($c -and -not $c.StartsWith("\bin\")) {
-        $resolved = Resolve-Path $c -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($resolved -and (Test-Path $resolved.Path)) {
-            $javaExe = $resolved.Path
-            break
-        }
-    }
-}
-if (-not $javaExe) {
-    $cmdJava = Get-Command java -ErrorAction SilentlyContinue
-    if ($cmdJava) { $javaExe = $cmdJava.Source } else { $javaExe = "java" }
-}
-
 $services = @(
     @{ Name = "identity-service"; Port = 8081 },
     @{ Name = "listing-service"; Port = 8082 },
@@ -38,7 +14,7 @@ $services = @(
     @{ Name = "api-gateway"; Port = 8080 }
 )
 
-$logsDir = Join-Path $repoRoot "logs"
+$logsDir = Join-Path $PSScriptRoot "..\logs"
 if (-not (Test-Path $logsDir)) {
     New-Item -ItemType Directory -Path $logsDir -Force | Out-Null
 }
@@ -51,12 +27,13 @@ function Stop-AllServices {
         foreach ($item in $savedPids) {
             try {
                 Stop-Process -Id $item.CmdPid -Force -ErrorAction SilentlyContinue
-                Write-Host "Killed process for $($item.Service) (PID: $($item.CmdPid))"
+                Write-Host "Killed CMD process for $($item.Service) (PID: $($item.CmdPid))"
             } catch {}
         }
         Remove-Item $pidsFile -Force -ErrorAction SilentlyContinue
     }
 
+    # Clean up by listening ports 8080-8086
     foreach ($svc in $services) {
         $port = $svc.Port
         $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
@@ -73,35 +50,63 @@ function Start-AllServices {
     Stop-AllServices
     Start-Sleep -Seconds 2
 
-    Write-Host "Using Java binary: $javaExe"
+    $envPath = Join-Path $PSScriptRoot "..\.env"
+    if (Test-Path -LiteralPath $envPath) {
+        Get-Content -LiteralPath $envPath | ForEach-Object {
+            if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
+                $key = $Matches[1]
+                $value = $Matches[2].Trim()
+                if ($value.Length -ge 2 -and (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'")))) {
+                    $value = $value.Substring(1, $value.Length - 2)
+                }
+                [Environment]::SetEnvironmentVariable($key, $value, 'Process')
+            }
+        }
+    }
+
     $pidList = @()
 
     foreach ($svc in $services) {
         $name = $svc.Name
         $port = $svc.Port
-        $jarRel = "$name\target\$name-1.0.0-SNAPSHOT.jar"
-        $jarFull = Join-Path $repoRoot $jarRel
-        $logOut = Join-Path $logsDir "$name.log"
-        $logErr = Join-Path $logsDir "$name.err.log"
+        $execJarRel = Join-Path $PSScriptRoot "..\$name\target\$name-1.0.0-SNAPSHOT-exec.jar"
+        $jarRel = Join-Path $PSScriptRoot "..\$name\target\$name-1.0.0-SNAPSHOT.jar"
+        $resolvedJar = if (Test-Path ([System.IO.Path]::GetFullPath($execJarRel))) {
+            [System.IO.Path]::GetFullPath($execJarRel)
+        } else {
+            [System.IO.Path]::GetFullPath($jarRel)
+        }
+        $logFile = Join-Path $logsDir "$name.log"
+        $resolvedLog = [System.IO.Path]::GetFullPath($logFile)
 
-        if (-not (Test-Path $jarFull)) {
-            Write-Error "JAR not found: $jarFull. Run 'mvn clean install -Dmaven.test.skip=true' first."
-            continue
+        if (-not (Test-Path $resolvedJar)) {
+            Write-Host "JAR not found: $resolvedJar. Compiling and packaging service with Maven..."
+            $moduleDir = Join-Path $PSScriptRoot "..\"
+            & mvn package -pl $name -DskipTests
+            if (-not (Test-Path $resolvedJar)) {
+                Write-Warning "Failed to build $name. Skipping..."
+                continue
+            }
         }
 
-        $proc = Start-Process -FilePath $javaExe `
-            -ArgumentList "-Xms128m", "-Xmx256m", "-Dfile.encoding=UTF-8", "-jar", $jarRel `
-            -WorkingDirectory $repoRoot `
-            -RedirectStandardOutput $logOut `
-            -RedirectStandardError $logErr `
-            -WindowStyle Hidden `
-            -PassThru
-
-        if ($proc) {
-            Write-Host "Started $name on port $port (PID: $($proc.Id))"
-            $pidList += [PSCustomObject]@{ Service = $name; Port = $port; CmdPid = $proc.Id }
-        } else {
-            Write-Error "Failed to launch $name"
+        # Khoi dong an toan bang Start-Process (hoat dong 100% tren moi he dieu hanh Windows, khong bi chan WMI)
+        try {
+            $argList = @(
+                "/c",
+                "java",
+                "-Xms128m",
+                "-Xmx256m",
+                "-jar",
+                "`"$resolvedJar`"",
+                ">",
+                "`"$resolvedLog`"",
+                "2>&1"
+            )
+            $p = Start-Process -FilePath "cmd.exe" -ArgumentList $argList -WindowStyle Hidden -PassThru
+            Write-Host "Started $name on port $port (PID: $($p.Id))"
+            $pidList += [PSCustomObject]@{ Service = $name; Port = $port; CmdPid = $p.Id }
+        } catch {
+            Write-Error "Failed to launch $($name): $($_.Exception.Message)"
         }
     }
 
@@ -139,8 +144,16 @@ function Check-Status {
 }
 
 switch ($Action) {
-    "start" { Start-AllServices }
-    "stop" { Stop-AllServices }
-    "status" { Check-Status }
-    "restart" { Start-AllServices }
+    "start" {
+        Start-AllServices
+    }
+    "stop" {
+        Stop-AllServices
+    }
+    "status" {
+        Check-Status
+    }
+    "restart" {
+        Start-AllServices
+    }
 }

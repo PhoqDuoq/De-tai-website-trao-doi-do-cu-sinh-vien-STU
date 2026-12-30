@@ -1,8 +1,6 @@
 package com.stu.marketplace.identity.security;
 
-import com.stu.marketplace.common.client.InternalServiceClient;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -18,6 +16,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import java.util.concurrent.Semaphore;
+
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -29,13 +29,19 @@ public class SecurityConfig {
 
     @Bean
     public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
-    }
-
-    @Bean
-    public InternalServiceClient internalServiceClient(
-            @Value("${stu.security.internal-service-key:stu-marketplace-internal-secret-key-2026}") String key) {
-        return new InternalServiceClient(key);
+        // Mỗi lần so mật khẩu chiếm trọn một nhân CPU ~70ms: chừa nửa số nhân cho yêu cầu khác khi nhiều người đăng nhập cùng lúc.
+        Semaphore slots = new Semaphore(Math.max(1, Runtime.getRuntime().availableProcessors() / 2), true);
+        return new BCryptPasswordEncoder() {
+            @Override
+            public boolean matches(CharSequence rawPassword, String encodedPassword) {
+                slots.acquireUninterruptibly();
+                try {
+                    return super.matches(rawPassword, encodedPassword);
+                } finally {
+                    slots.release();
+                }
+            }
+        };
     }
 
     @Bean
@@ -47,23 +53,14 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
-                .exceptionHandling(exception -> exception
-                        .authenticationEntryPoint(unauthorizedHandler)
-                        .accessDeniedHandler((req, res, ex) -> {
-                            res.setStatus(403);
-                            res.setContentType("application/json;charset=UTF-8");
-                            res.getWriter().write("{\"success\":false,\"code\":403,\"message\":\"Bạn không có quyền truy cập chức năng này!\"}");
-                        })
-                )
+                .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/**", "/error").permitAll()
+                        .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers("/api/v1/auth/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/uploads/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/*/public", "/api/v1/users/{id}/public").permitAll()
-                        .requestMatchers("/internal/**").hasAnyRole("INTERNAL_SERVICE", "ADMIN")
-                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/v1/students/verifications/**").hasAnyRole("ADMIN", "MODERATOR")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/by-handle/*/public", "/api/v1/users/avatars/*").permitAll()
+                        .requestMatchers("/api/v1/students/verifications/{id}/review").hasAnyRole("ADMIN", "MODERATOR")
                         .requestMatchers("/api/v1/students/verifications").hasAnyRole("ADMIN", "MODERATOR")
                         .anyRequest().authenticated()
                 );

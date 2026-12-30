@@ -18,7 +18,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -347,5 +346,21 @@ class TransactionServiceTest {
         assertThat(locations).isNotEmpty();
         assertThat(locations).extracting(CampusLocationDto::getCode)
                 .contains("HALL_A", "HALL_C", "LIBRARY", "CANTEEN", "CAMPUS_YARD", "PARKING_LOT");
+    }
+
+    @Test
+    @DisplayName("settleDispute: only DISPUTED -> COMPLETED, with a timeline entry by the staff member")
+    void testSettleDispute() {
+        var req = com.stu.marketplace.transaction.dto.TransactionCancelRequest.builder().reason(" Đã thống nhất ").build();
+        sampleTransaction.setStatus(TransactionStatus.CONFIRMED);
+        when(transactionRepository.findById(1L)).thenReturn(Optional.of(sampleTransaction));
+        assertThatThrownBy(() -> transactionService.settleDispute(99L, 1L, req))
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_TRANSACTION_STATUS);
+
+        sampleTransaction.setStatus(TransactionStatus.DISPUTED);
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        transactionService.settleDispute(99L, 1L, req);
+        org.assertj.core.api.Assertions.assertThat(sampleTransaction.getStatus()).isEqualTo(TransactionStatus.COMPLETED);
+        verify(timelineRepository).save(argThat(tl -> tl.getActorId() == 99L && tl.getStatus() == TransactionStatus.COMPLETED && tl.getNote().equals("Settled: Đã thống nhất")));
     }
 }

@@ -16,13 +16,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/** Kiểm tra chữ ký, hạn dùng của JWT do identity-service cấp và đọc thông tin người dùng trong đó. */
 @Slf4j
 @Component
 public class JwtTokenValidator {
 
     private final SecretKey key;
 
-    public JwtTokenValidator(@Value("${jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}") String secret) {
+    public JwtTokenValidator(@Value("${jwt.secret}") String secret) {
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -36,38 +37,29 @@ public class JwtTokenValidator {
 
             Long userId = Long.parseLong(claims.getSubject());
             String email = claims.get("email", String.class);
-            String fullName = claims.get("fullName", String.class);
             String studentCode = claims.get("studentCode", String.class);
-            String role = claims.get("role", String.class);
-            String verificationStatus = claims.get("verificationStatus", String.class);
             String accountStatus = claims.get("accountStatus", String.class);
-            if (accountStatus == null) accountStatus = "ACTIVE";
-            if (!"ACTIVE".equalsIgnoreCase(accountStatus)) return null;
+            if (accountStatus == null) {
+                accountStatus = "ACTIVE";
+            }
+
+            if (!"ACTIVE".equalsIgnoreCase(accountStatus)) {
+                log.warn("Rejected JWT token for non-active user ID {} (status: {})", userId, accountStatus);
+                return null;
+            }
 
             List<?> rawRoles = claims.get("roles", List.class);
             Collection<SimpleGrantedAuthority> authorities = Collections.emptyList();
-            if (rawRoles != null && !rawRoles.isEmpty()) {
+            if (rawRoles != null) {
                 authorities = rawRoles.stream()
-                        .map(r -> {
-                            String s = r.toString();
-                            return new SimpleGrantedAuthority(s.startsWith("ROLE_") ? s : "ROLE_" + s);
-                        })
+                        .map(r -> new SimpleGrantedAuthority(r.toString()))
                         .collect(Collectors.toList());
-                if (role == null) {
-                    String first = rawRoles.get(0).toString();
-                    role = first.startsWith("ROLE_") ? first.substring(5) : first;
-                }
-            } else if (role != null) {
-                authorities = List.of(new SimpleGrantedAuthority(role.startsWith("ROLE_") ? role : "ROLE_" + role));
             }
 
             return UserPrincipal.builder()
                     .id(userId)
                     .email(email)
-                    .fullName(fullName != null ? fullName : (email != null ? email : "Sinh viên STU"))
                     .studentCode(studentCode)
-                    .role(role != null ? role : "STUDENT")
-                    .verificationStatus(verificationStatus != null ? verificationStatus : "UNVERIFIED")
                     .accountStatus(accountStatus)
                     .authorities(authorities)
                     .build();
